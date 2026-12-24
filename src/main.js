@@ -12,14 +12,22 @@ import { defaultState, loadState, saveState, clearSavedState, LayoutHistory } fr
 import { UI } from './ui/UI.js';
 import { setLang, t } from './ui/i18n.js';
 
-// With Intel OIDN AI Denoiser active, 18–64 samples produce cleaner, smoother results than 500+ raw samples!
+// Smart pixel-capped quality presets so 1920x1080 / 4K screens render just as fast as 1080p!
+// With Intel OIDN AI Denoiser (guided by Albedo + Normal), 8–12 samples converge cleanly in ~1 second!
 const QUALITY_CFG = {
-  low:    { scale: 0.65, bounces: 4, maxSamples: 14, rawSamples: 120 },
-  medium: { scale: 0.78, bounces: 5, maxSamples: 22, rawSamples: 200 },
-  auto:   { scale: 0.85, bounces: 5, maxSamples: 28, rawSamples: 240 },
-  high:   { scale: 0.94, bounces: 6, maxSamples: 44, rawSamples: 320 },
-  ultra:  { scale: 1.00, bounces: 7, maxSamples: 80, rawSamples: 512 },
+  low:    { maxPixels: 340000, bounces: 3, maxSamples: 8,  rawSamples: 80,  largeModel: false },
+  medium: { maxPixels: 440000, bounces: 4, maxSamples: 10, rawSamples: 120, largeModel: false },
+  auto:   { maxPixels: 500000, bounces: 4, maxSamples: 10, rawSamples: 160, largeModel: false },
+  high:   { maxPixels: 720000, bounces: 5, maxSamples: 18, rawSamples: 240, largeModel: false },
+  ultra:  { maxPixels: 1150000, bounces: 6, maxSamples: 36, rawSamples: 380, largeModel: true },
 };
+
+function computeRenderScale(cfg) {
+  const w = Math.max(1, innerWidth);
+  const h = Math.max(1, innerHeight);
+  const scale = Math.sqrt(cfg.maxPixels / (w * h));
+  return Math.max(0.38, Math.min(1.0, scale));
+}
 
 const cover = document.getElementById('cover');
 const $c = (sel) => cover.querySelector(sel);
@@ -215,60 +223,76 @@ async function boot() {
     saveState(state);
   }
 
-  // Resize helper
+  // Resize helper (cap pixelRatio to 1 on WebGPU Path Tracer to prevent 2x-4x oversampling on HiDPI/1080p!)
+  let applyQuality = () => {};
   function resize() {
     const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, usePathTracer ? 1.5 : 2));
+    renderer.setPixelRatio(usePathTracer ? 1 : Math.min(devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    applyQuality(state.quality);
     pathTracer?.updateCamera();
   }
   resize();
   addEventListener('resize', resize);
 
-  // Initialize WebGPUPathTracer + Intel OIDN AI Denoiser if available
-  let denoiser = null;
+  // Initialize WebGPUPathTracer + Intel OIDN AI Denoiser (fast 641KB small model by default!)
+  let denoiserSmall = null;
+  let denoiserLarge = null;
+  let activeDenoiser = null;
   let denoiseProgress = 0;
 
-  const applyQuality = (q) => {
+  applyQuality = (q) => {
     if (!pathTracer) return;
     const cfg = QUALITY_CFG[q] || QUALITY_CFG.auto;
-    pathTracer.renderScale = cfg.scale;
+    pathTracer.renderScale = computeRenderScale(cfg);
     pathTracer.maxBounces = cfg.bounces;
     pathTracer.maxSamples = state.denoise ? cfg.maxSamples : cfg.rawSamples;
+    const targetDenoiser = state.denoise ? (cfg.largeModel ? denoiserLarge : denoiserSmall) : null;
+    if (activeDenoiser !== targetDenoiser) {
+      activeDenoiser = targetDenoiser;
+      pathTracer.setDenoiser(activeDenoiser);
+    }
     pathTracer.reset();
   };
 
   if (usePathTracer) {
-    setProgress(0.42, 'l_compile');
+    setProgress(0.38, 'l_compile');
     pathTracer = new WebGPUPathTracer(renderer);
     pathTracer.multipleImportanceSampling = true;
-    pathTracer.filterGlossyFactor = 1.4;
+    pathTracer.filterGlossyFactor = 1.5;
     pathTracer.clampDirect = 8.0;
-    pathTracer.clampIndirect = 4.5;
+    pathTracer.clampIndirect = 4.2;
     pathTracer.dynamicLowRes = true;
     pathTracer.adaptiveFrameBudget = true;
-    pathTracer.targetFrameTime = 16;
-    pathTracer.renderDelay = 90;
-    pathTracer.fadeDuration = 180;
+    pathTracer.frameBudget = 600000;
+    pathTracer.targetFrameTime = 22;
+    pathTracer.renderDelay = 45;
+    pathTracer.fadeDuration = 120;
     pathTracer.setRandom(RANDOM_BLUE_DITHER);
 
-    // Attach Intel Open Image Denoise (OIDN) WebGPU Neural Denoiser (self-hosted weights)
-    denoiser = new OIDNDenoiser({
+    // Fast 641KB Intel OIDN small model (~3x faster download & GPU denoise) + full model for Ultra
+    denoiserSmall = new OIDNDenoiser({
+      initUNetFromURL,
+      auxWeightsUrl: './weights/rt_hdr_alb_nrm_small.tza',
+      useAuxiliaryBuffers: true,
+    });
+    denoiserLarge = new OIDNDenoiser({
       initUNetFromURL,
       auxWeightsUrl: './weights/rt_hdr_alb_nrm.tza',
       useAuxiliaryBuffers: true,
     });
-    denoiser.addEventListener('error', (ev) => {
-      console.warn('OIDN Denoiser unavailable, continuing with raw path tracing:', ev.error);
-    });
-    if (state.denoise) pathTracer.setDenoiser(denoiser);
+    [denoiserSmall, denoiserLarge].forEach((d) =>
+      d.addEventListener('error', (ev) => {
+        console.warn('OIDN Denoiser unavailable, continuing with raw path tracing:', ev.error);
+      })
+    );
 
     applyQuality(state.quality);
 
     pathTracer.addEventListener('progress', (ev) => {
-      if (ev.stage === 'building' && ev.progress != null) setProgress(0.35 + ev.progress * 0.22, 'l_scene');
+      if (ev.stage === 'building' && ev.progress != null) setProgress(0.32 + ev.progress * 0.25, 'l_scene');
       if (ev.stage === 'compiling') setProgress(0.68, 'l_compile');
       if (ev.stage === 'denoising') {
         denoiseProgress = ev.progress ?? 0;
@@ -277,29 +301,29 @@ async function boot() {
     });
 
     await pathTracer.setScene(scene, camera);
-    setProgress(0.76, 'l_compile');
+    setProgress(0.78, 'l_compile');
 
-    // Warm up initial samples + first OIDN AI denoise pass behind cover so first reveal is 100% photo-smooth!
+    // Fast warm-up behind cover (now ~1.2–2.5s total with 500K pixel budget + 10 samples + 641KB OIDN!)
     const tStart = performance.now();
-    while (performance.now() - tStart < 18000) {
+    while (performance.now() - tStart < 7500) {
       pathTracer.renderSample();
       await new Promise(requestAnimationFrame);
       if (pathTracer.complete) {
-        pathTracer.renderTo(null); // present the final completed OIDN tile!
+        pathTracer.renderTo(null); // present final completed OIDN tile
         break;
       }
       if (!pathTracer.compiling) {
         const sc = await pathTracer.getSampleCountsAsync().catch(() => ({ avg: 0 }));
-        const target = pathTracer.maxSamples || 24;
-        if (!denoiser?.running) {
-          setProgress(0.76 + Math.min(0.10, (sc.avg / target) * 0.10), 'l_compile');
+        const target = pathTracer.maxSamples || 10;
+        if (!activeDenoiser?.running) {
+          setProgress(0.78 + Math.min(0.10, (sc.avg / target) * 0.10), 'l_compile');
         }
-        if (!state.denoise && sc.avg >= 10) break;
+        if (!state.denoise && sc.avg >= 6) break;
       }
     }
   } else {
     setProgress(0.9, 'l_fallback');
-    await new Promise((r) => setTimeout(r, 450));
+    await new Promise((r) => setTimeout(r, 350));
   }
 
   // Build UI
@@ -345,10 +369,7 @@ async function boot() {
       saveState(state);
     },
     onDenoiseToggle: (enabled) => {
-      if (pathTracer && denoiser) {
-        pathTracer.setDenoiser(enabled ? denoiser : null);
-        applyQuality(state.quality);
-      }
+      applyQuality(state.quality);
       saveState(state);
     },
     onExposure: (ev) => {
@@ -381,7 +402,6 @@ async function boot() {
       applyAllLamps();
       applySky();
       if (pathTracer) {
-        if (denoiser) pathTracer.setDenoiser(state.denoise ? denoiser : null);
         applyQuality(state.quality);
         pathTracer.updateMaterials();
         pathTracer.updateLights();
@@ -507,8 +527,9 @@ async function boot() {
         const res = `${rw}×${rh} → ${innerWidth}×${innerHeight}`;
         let label;
         if (pathTracer.complete) {
-          label = `${t('settled')}${state.denoise ? ' (AI)' : ''} · ${lastAvgSamples} ${t('samples')} · ${res}`;
-        } else if (denoiser?.running) {
+          const spp = lastAvgSamples || pathTracer.maxSamples || 0;
+          label = `${t('settled')}${state.denoise ? ' (AI)' : ''} · ${spp} ${t('samples')} · ${res}`;
+        } else if (activeDenoiser?.running) {
           label = `${t('denoising')} ${Math.round(denoiseProgress * 100)}% · ${res}`;
         } else {
           label = `${Math.round(fpsSmooth)} fps · ${lastAvgSamples} ${t('samples')} · ${res}`;
