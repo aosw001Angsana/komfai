@@ -4,101 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#14110e">
-  <meta name="description" content="ห้องสไตล์โมเดิร์นคลาสสิก 3 มิติ พร้อมหน้าต่างทรงโค้งและโคมไฟแชนเดอเลียร์ ปรับแสง ช่วงเวลา สีผนัง และมุมมองได้ในเบราว์เซอร์">
-  <title>ห้องแชนเดอเลียร์ 3D</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
+  <meta name="description" content="ห้องโชว์แชนเดอเลียร์ 3 มิติด้วย GPU Path Tracing เปลี่ยนสีผนัง กระเบื้อง เปิดปิดโคมไฟ เลื่อนเวลา 24 ชม. เดินดู และย้ายเฟอร์นิเจอร์ได้เอง">
+  <title>ห้องแชนเดอเลียร์</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23231d17'/%3E%3Cpath d='M16 3v7M16 10c-6 0-10 4-10 9h20c0-5-4-9-10-9ZM11 23l5 5 5-5' stroke='%23e5a349' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+  <style>html,body{background:#14110e;margin:0}#cover{color:#f3ede2}</style>
 </head>
 <body>
-  <canvas id="view" aria-label="ห้องแชนเดอเลียร์สามมิติ"></canvas>
-
-  <header class="title ui-fade">
-    <h1>ห้องแชนเดอเลียร์</h1>
-    <p>ลากเพื่อหมุน · ล้อเมาส์เพื่อซูม · คลิกที่แชนเดอเลียร์หรือกด L เพื่อเปิดปิดไฟ</p>
-  </header>
-
-  <nav class="topbar" aria-label="มุมมองและการแสดงผล">
-    <div class="pill-group ui-fade" id="views" role="group" aria-label="มุมกล้อง">
-      <button class="pill active" data-view="room">ทั้งห้อง</button>
-      <button class="pill" data-view="chandelier">ใกล้โคม</button>
-      <button class="pill" data-view="window">ริมหน้าต่าง</button>
-      <button class="pill" data-view="up">เงยดูฝ้า</button>
-    </div>
-    <button id="hide-ui" class="icon-btn" title="ซ่อน/แสดงเมนู (H)" aria-label="ซ่อนเมนู" aria-pressed="false">ซ่อนเมนู</button>
-  </nav>
-
-  <aside class="panel ui-fade" aria-label="ตั้งค่าแชนเดอเลียร์และห้อง">
-    <button id="toggle" class="toggle on" aria-pressed="true">เปิดแชนเดอเลียร์อยู่</button>
-
-    <div class="group">
-      <span class="label">สีแสงไฟ</span>
-      <div class="swatches">
-        <button class="swatch active" data-color="#ffb86c" style="--c:#ffb86c">อุ่น</button>
-        <button class="swatch" data-color="#ffe1ba" style="--c:#ffe1ba">นวล</button>
-        <button class="swatch" data-color="#e3eeff" style="--c:#e3eeff">ขาว</button>
-        <label class="swatch custom" style="--c:#ff9ee8">
-          สีอื่น <input id="color" type="color" value="#ff9ee8" aria-label="เลือกสีแสงไฟเอง">
-        </label>
-      </div>
-    </div>
-
-    <label class="group">
-      <span class="label">ความสว่างโคม <output id="bv">100%</output></span>
-      <input id="bright" type="range" min="0.1" max="2.5" step="0.05" value="1">
-    </label>
-
-    <div class="group">
-      <span class="label">โครงโลหะแชนเดอเลียร์</span>
-      <div class="swatches">
-        <button class="chip active" data-metal="brass"><i style="--c:#e4be73"></i>ทองเหลือง</button>
-        <button class="chip" data-metal="chrome"><i style="--c:#dde1e6"></i>โครเมียม</button>
-        <button class="chip" data-metal="copper"><i style="--c:#d98c6c"></i>ทองแดง</button>
-        <button class="chip" data-metal="black"><i style="--c:#29292b"></i>ดำด้าน</button>
-      </div>
-    </div>
-
-    <div class="group">
-      <span class="label">สีผนังห้อง</span>
-      <div class="swatches">
-        <button class="dot active" data-wall="#dfd8cb" style="--c:#dfd8cb" title="ครีมอบอุ่น" aria-label="ผนังสีครีมอบอุ่น"></button>
-        <button class="dot" data-wall="#b8c2b4" style="--c:#b8c2b4" title="เขียวเซจ" aria-label="ผนังสีเขียวเซจ"></button>
-        <button class="dot" data-wall="#2f3f52" style="--c:#2f3f52" title="น้ำเงินกรมท่า" aria-label="ผนังสีน้ำเงินกรมท่า"></button>
-        <button class="dot" data-wall="#7a574d" style="--c:#7a574d" title="ดินเผาอุ่น" aria-label="ผนังสีดินเผาอุ่น"></button>
-        <button class="dot" data-wall="#3a3836" style="--c:#3a3836" title="เทาเข้ม" aria-label="ผนังสีเทาเข้ม"></button>
-        <label class="dot custom-dot" title="เลือกสีผนังเอง" aria-label="เลือกสีผนังเอง">
-          +<input id="wall-color" type="color" value="#dfd8cb">
-        </label>
-      </div>
-    </div>
-
-    <div class="row-toggle">
-      <span class="label">ม่านหน้าต่าง</span>
-      <button id="curtains" class="mini-btn" aria-pressed="false">เปิดม่านอยู่</button>
-    </div>
-  </aside>
-
-  <footer class="timebar ui-fade" aria-label="ช่วงเวลาและแสงจากหน้าต่าง">
-    <span class="time-label">แสงหน้าต่าง</span>
-    <div class="pill-group" id="times" role="group" aria-label="ช่วงเวลา">
-      <button class="pill" data-time="morning">เช้า</button>
-      <button class="pill" data-time="midday">เที่ยง</button>
-      <button class="pill active" data-time="golden">เย็น</button>
-      <button class="pill" data-time="dusk">พลบค่ำ</button>
-      <button class="pill" data-time="night">กลางคืน</button>
-    </div>
-  </footer>
-
-  <noscript>ต้องเปิด JavaScript จึงจะดูห้องแชนเดอเลียร์ 3D นี้ได้</noscript>
-  <script type="module" src="main.js"></script>
+  <canvas id="view" tabindex="0" aria-label="ห้องแชนเดอเลียร์สามมิติ"></canvas>
+  <div id="ui"></div>
+  <div id="cover">
+    <h1>กำลังเตรียมห้องแชนเดอเลียร์</h1>
+    <div class="track"><div class="fill"></div></div>
+    <p></p>
+  </div>
+  <noscript>ต้องเปิด JavaScript จึงจะดูห้องแชนเดอเลียร์สามมิตินี้ได้</noscript>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
