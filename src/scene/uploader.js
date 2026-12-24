@@ -16,8 +16,12 @@ export const SUPPORTED_EXTENSIONS = ['.glb', '.gltf', '.obj', '.fbx', '.stl'];
 // so short uploaded pendants hang visibly in the hero view, and embeds an adjustable warm PointLight!
 export async function loadUploaded3DFile(file, mount = 'ceiling', metalMat = null) {
   const name = file.name || 'model.glb';
-  const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
   const buffer = await file.arrayBuffer();
+  return loadUploaded3DBuffer(buffer, name, mount, metalMat);
+}
+
+export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = 'ceiling', metalMat = null) {
+  const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
 
   let loaded;
   if (ext === '.glb' || ext === '.gltf') {

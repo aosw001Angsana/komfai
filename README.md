@@ -1,24 +1,20 @@
-# Luxe Delier 3D Lighting Showroom (`komfai`)
+# Luxe Delier 3D Lighting Showroom & Admin CMS (`komfai`)
 
-Interactive real-time **WebGPU** 3D lighting & chandelier showroom designed for [Luxe Delier](https://luxedelier.com/), built from scratch with Three.js r188 (`three/webgpu` + TSL) and Vite.
+Interactive real-time **WebGPU** 3D lighting & chandelier showroom with a built-in **Storefront + Admin Back-Office CMS**, built with Three.js r188 (`three/webgpu` + TSL) and Vite for [Luxe Delier](https://luxedelier.com/).
 
-**Live Demo:** https://aosw001angsana.github.io/komfai/
+**Live Demo (หน้าบ้าน):** https://aosw001angsana.github.io/komfai/  
+**Admin Back-Office (ระบบหลังบ้าน):** https://aosw001angsana.github.io/komfai/#admin
 
 ## Key Features
-- **8 Luxe Delier Product Categories**:
-  - `Sling` (โถงบันได), `Modern Luxury`, `Classic`, `Modern`, `Ceiling Crystal`, `Ceiling`, `Wall` (กิ่งผนัง), `Floor + Table`
-- **Custom 3D Model Uploader**:
-  - Click or drag-and-drop `.glb`, `.gltf`, `.obj`, `.fbx`, or `.stl` files directly into any category
-  - Automatic size normalization, mount-type alignment (`ceiling` / `wall` / `floor`), internal warm lighting, plus real-time Scale, Height, Rotation, and drag-to-move controls
-- **2 Selectable Luxury Mansion Rooms**:
-  - **Room 1 (`โถงบันไดดับเบิ้ลสเปซ`)**: Double-height foyer with sweeping curved wrought-iron grand staircase, curved mezzanine balcony, recessed circular ceiling dome with golden indirect cove LEDs, and openwork gilded arch screen
-  - **Room 2 (`ห้องรับแขกโถงสูง`)**: Double-volume living salon with 2-tier stepped golden coffered ceiling, Corinthian fluted columns, twin backlit arched niches, sheer floor-to-ceiling curtains, dark fluted bar counter, and emerald-gold geometric marble inlay floor
-- **Smooth Locked 60 FPS WebGPU Engine**:
-  - Zero grain, zero progressive reloading; GPU TSL 24-hour sky & sunlight, Thai + English `WASD`/arrow walking controls, optional WebGPU SSGI in Settings.
-
-## Development
-```bash
-npm install
-npm run dev
-npm run build   # builds production bundle to docs/ for GitHub Pages
-```
+- **Product-by-Product Real Luxe Delier Catalog (80 SKUs across 8 Categories)**:
+  - `Sling`, `Modern Luxury`, `Classic`, `Modern`, `Ceiling Crystal`, `Ceiling`, `Wall`, `Floor + Table`
+  - Individual product cards with real thumbnails, SKU search, filter by uploaded 3D status, and direct links to `luxedelier.com`
+- **Admin Back-Office (`ระบบหลังบ้าน`) + Persistent `IndexedDB` Storage**:
+  - Upload custom `.glb`, `.gltf`, `.obj`, `.fbx`, or `.stl` 3D files per individual product SKU
+  - Add new products (with thumbnail & 3D file), preview directly in the 3D showroom, remove/replace 3D models, and Export/Import full JSON catalog backups
+  - Automatically syncs Admin uploads to the Storefront persistently across browser refreshes via `IndexedDB` (and supports optional static `public/catalog.json` publishing)
+- **2 Fully Furnished Luxury Mansion Rooms + Lush European Villa Garden Views**:
+  - **Room 1 (`โถงบันไดดับเบิ้ลสเปซ`)**: Sweeping curved wrought-iron grand staircase, mezzanine balcony, recessed circular dome & golden cove LEDs, bronze alcove altar console, potted parlor palm, classical mural, openwork gilded arch screen, and sunlit arched garden window
+  - **Room 2 (`ห้องรับแขกโถงสูง`)**: 2-tier golden stepped coffered ceiling, curved olive-green velvet center sofa with plush cushions, sculpted French silver-grey velvet armchairs, mirrored floral coffee table, 4 gold bar stools along a dark fluted bar counter, Corinthian columns & twin backlit arched niches, and tall curtained windows opening onto a sunlit European garden with cypress/olive trees & rolling hills
+- **Smooth Real-Time WebGPU Engine**:
+  - Hardware-MSAA WebGPU renderer, 24-hour GPU TSL sky & lighting, Thai/English `WASD` + arrow walking controls, drag-to-move fixture placement, and optional WebGPU SSGI.

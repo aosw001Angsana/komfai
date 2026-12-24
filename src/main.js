@@ -12,8 +12,10 @@ import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTextu
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { createRoomsManager } from './scene/rooms.js';
-import { LUXE_CATEGORIES, createCategoryFixture } from './scene/fixtures.js';
-import { loadUploaded3DFile } from './scene/uploader.js';
+import { createCategoryFixture } from './scene/fixtures.js';
+import { loadUploaded3DBuffer } from './scene/uploader.js';
+import { CatalogDB } from './storage/catalogDB.js';
+import { CATEGORY_MAP } from './data/catalog.js';
 import { SkySystem } from './scene/sky.js';
 import { Controller } from './controls/Controller.js';
 import { defaultState, loadState, saveState, clearSavedState, LayoutHistory } from './state.js';
@@ -41,6 +43,15 @@ $c('h1').textContent = t('loading');
 function setProgress(pct, key) {
   $c('.fill').style.transform = `scaleX(${Math.max(0.08, Math.min(1, pct))})`;
   if (key) $c('p').textContent = t(key);
+}
+
+function fileToDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = reject;
+    fr.readAsDataURL(file);
+  });
 }
 
 async function boot() {
@@ -75,38 +86,52 @@ async function boot() {
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = Math.pow(2, state.exposure) * 0.96;
 
-  setProgress(0.55, 'l_scene');
+  setProgress(0.50, 'l_scene');
+
+  // Boot persistent IndexedDB Product Catalog + 3D File Store (Admin <-> Storefront!)
+  const catalogDB = new CatalogDB();
+  await catalogDB.init();
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(state.fov, innerWidth / innerHeight, 0.05, 140);
+  const camera = new THREE.PerspectiveCamera(state.fov, innerWidth / innerHeight, 0.05, 160);
 
-  // Single startup PMREM bake for silky 60+ FPS glossy marble, brass & crystal reflections
+  // Single startup PMREM bake for glossy marble, velvet, brass & crystal reflections
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
 
-  // Build BOTH luxury mansion rooms (Staircase Foyer + Grand Living Salon)
+  // Build BOTH furnished luxury rooms + lush European garden outside windows!
   const rooms = createRoomsManager();
   scene.add(rooms.root);
   rooms.setRoom(state.room);
+  rooms.setShowFurniture(state.showFurniture !== false);
 
-  // Active fixture mount holder (holds either built-in category fixture or user-uploaded 3D model)
+  // Active fixture holder
   const fixtureHolder = new THREE.Group();
   scene.add(fixtureHolder);
 
-  // Per-category uploaded 3D model library (kept in memory for instant 1-click switching!)
-  const uploadsByCat = Object.fromEntries(LUXE_CATEGORIES.map((c) => [c.id, []]));
+  // In-memory parsed 3D cache keyed by `${productId}:${uploadedAt}`
+  const parsedModelCache = new Map();
   let activeFixture = null;
-  let activeUploadId = null;
+  let activeMount = 'ceiling';
+  let ui = null;
 
-  function getCategoryInfo(catId = state.category) {
-    return LUXE_CATEGORIES.find((c) => c.id === catId) || LUXE_CATEGORIES[0];
+  function resolveProduct(pid = state.productId) {
+    let prod = catalogDB.getById(pid);
+    if (!prod) {
+      const catProds = catalogDB.getByCategory(state.category);
+      prod = catProds[0] || catalogDB.getAll()[0] || null;
+      if (prod) {
+        state.productId = prod.id;
+        state.category = prod.category;
+      }
+    }
+    return prod;
   }
 
   function placeFixture() {
     const spec = rooms.getActiveSpec();
-    const mount = getCategoryInfo().mount;
-    const base = mount === 'wall' ? spec.mountWall : mount === 'floor' ? spec.mountFloor : spec.mountCeiling;
+    const base = activeMount === 'wall' ? spec.mountWall : activeMount === 'floor' ? spec.mountFloor : spec.mountCeiling;
     const f = state.fixture;
 
     const maxX = spec.w / 2 - 0.65;
@@ -122,43 +147,109 @@ async function boot() {
     renderer.shadowMap.needsUpdate = true;
   }
 
-  function mountFixtureObject(obj, uploadId = null) {
-    // Detach previous fixture cleanly
+  function mountFixtureObject(obj, mount) {
     while (fixtureHolder.children.length) fixtureHolder.remove(fixtureHolder.children[0]);
     activeFixture = obj;
-    activeUploadId = uploadId;
+    activeMount = mount || 'ceiling';
     fixtureHolder.add(obj.group);
     placeFixture();
     applyAllLamps();
   }
 
-  function loadCategoryBuiltin(catId) {
+  let loadSeq = 0;
+  async function loadProductIntoScene(productId, resetTransform = false) {
+    const mySeq = ++loadSeq;
+    const prod = resolveProduct(productId);
+    if (!prod) return;
+
+    state.productId = prod.id;
+    state.category = prod.category;
+    if (resetTransform) {
+      state.fixture.offsetX = 0;
+      state.fixture.offsetZ = 0;
+      state.fixture.heightOffset = 0;
+      state.fixture.scale = 1.0;
+    }
+
+    const mount = prod.mount || CATEGORY_MAP[prod.category]?.mount || 'ceiling';
     const spec = rooms.getActiveSpec();
-    const built = createCategoryFixture(catId, rooms.mats.metal, spec.h);
-    mountFixtureObject(built, null);
+
+    // 1. Check if Admin uploaded a real 3D file in IndexedDB for this product!
+    if (prod.modelMeta) {
+      const cacheKey = `${prod.id}:${prod.modelMeta.uploadedAt}:${mount}`;
+      let loaded = parsedModelCache.get(cacheKey);
+      if (!loaded) {
+        try {
+          const rec = await catalogDB.getModelRecord(prod.id);
+          if (mySeq !== loadSeq) return;
+          if (rec?.buffer) {
+            loaded = await loadUploaded3DBuffer(rec.buffer, rec.fileName, mount, rooms.mats.metal);
+            if (mySeq !== loadSeq) return;
+            parsedModelCache.set(cacheKey, loaded);
+          }
+        } catch (err) {
+          console.error('Failed loading persisted 3D file:', err);
+        }
+      }
+      if (loaded) {
+        mountFixtureObject(loaded, mount);
+        ui?.syncFixtureSliders();
+        return;
+      }
+    }
+
+    // 2. Check optional published staticModelUrl (e.g. ./models/sku.glb on GitHub Pages)
+    if (prod.staticModelUrl) {
+      const cacheKey = `static:${prod.staticModelUrl}:${mount}`;
+      let loaded = parsedModelCache.get(cacheKey);
+      if (!loaded) {
+        try {
+          const resp = await fetch(prod.staticModelUrl);
+          if (resp.ok) {
+            const buf = await resp.arrayBuffer();
+            if (mySeq !== loadSeq) return;
+            loaded = await loadUploaded3DBuffer(buf, prod.staticModelUrl, mount, rooms.mats.metal);
+            if (mySeq !== loadSeq) return;
+            parsedModelCache.set(cacheKey, loaded);
+          }
+        } catch (err) {
+          console.warn('Static model fetch failed, falling back to built-in preview:', err);
+        }
+      }
+      if (loaded) {
+        mountFixtureObject(loaded, mount);
+        ui?.syncFixtureSliders();
+        return;
+      }
+    }
+
+    // 3. Built-in 3D preview fixture tailored to the product's category & variant
+    const built = createCategoryFixture(prod.category, rooms.mats.metal, spec.h, prod.variant || 0);
+    mountFixtureObject(built, mount);
+    ui?.syncFixtureSliders();
   }
 
   // GPU TSL Sky Dome (0 ms CPU cost)
   const sky = new SkySystem();
   scene.add(sky.mesh);
 
-  // Directional Sun / Moon shining through tall mansion windows
+  // Directional Sun / Moon shining across garden & through mansion windows
   const sunLight = new THREE.DirectionalLight('#ffdcb0', 3.6);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024, 1024);
-  sunLight.shadow.camera.left = -5.5;
-  sunLight.shadow.camera.right = 5.5;
-  sunLight.shadow.camera.top = 5.5;
-  sunLight.shadow.camera.bottom = -3.0;
+  sunLight.shadow.camera.left = -6.5;
+  sunLight.shadow.camera.right = 6.5;
+  sunLight.shadow.camera.top = 6.5;
+  sunLight.shadow.camera.bottom = -3.5;
   sunLight.shadow.camera.near = 1.5;
-  sunLight.shadow.camera.far = 28.0;
+  sunLight.shadow.camera.far = 32.0;
   sunLight.shadow.bias = -0.0005;
   sunLight.shadow.normalBias = 0.03;
   sunLight.shadow.radius = 3.5;
   sunLight.target.position.set(0, 1.2, 0);
   scene.add(sunLight, sunLight.target);
 
-  const hemiLight = new THREE.HemisphereLight('#dce9fa', '#665445', 0.36);
+  const hemiLight = new THREE.HemisphereLight('#dce9fa', '#665445', 0.32);
   scene.add(hemiLight);
 
   let lastDay = 0.85;
@@ -178,7 +269,7 @@ async function boot() {
     lastDay = THREE.MathUtils.smoothstep(sol.elevDeg, -6, 16);
     lastCloudDim = 1.0 - state.clouds * 0.38;
 
-    sunLight.position.copy(sky.sunDir).multiplyScalar(16);
+    sunLight.position.copy(sky.sunDir).multiplyScalar(18);
     sunLight.color.copy(sky.sunColor);
     sunLight.intensity = sky.sunIntensity * 0.85;
 
@@ -186,7 +277,7 @@ async function boot() {
       sky.sunColor.clone().lerp(new THREE.Color('#eef5ff'), 0.65),
       lastDay
     );
-    rooms.setPortalDaylight(portalCol, 0.04 + lastDay * 2.4 * lastCloudDim);
+    rooms.setPortalDaylight(portalCol, 0.04 + lastDay * 2.1 * lastCloudDim);
     hemiLight.color.copy(portalCol);
 
     syncAmbient();
@@ -202,7 +293,7 @@ async function boot() {
   };
 
   rooms.applyMaterials(state.materials, state.floorStyle);
-  loadCategoryBuiltin(state.category);
+  await loadProductIntoScene(state.productId, false);
   applySky();
   applyAllLamps();
 
@@ -260,10 +351,9 @@ async function boot() {
     applyQuality(state.quality);
   }
 
-  // Controller & Undo/Redo history for fixture position/rotation/scale
+  // Controller & Undo/Redo history
   const history = new LayoutHistory();
   history.push({ ...state.fixture });
-  let ui = null;
   let pendingScreenshot = false;
   let timeAnim = null;
 
@@ -273,12 +363,11 @@ async function boot() {
     getRoomSpec: () => rooms.getActiveSpec(),
     getSceneRoot: () => scene,
     getFixtureHolder: () => fixtureHolder,
-    getMountType: () => getCategoryInfo().mount,
+    getMountType: () => activeMount,
     callbacks: {
       onFixtureDrag: (worldX, worldZ) => {
         const spec = rooms.getActiveSpec();
-        const mount = getCategoryInfo().mount;
-        const base = mount === 'wall' ? spec.mountWall : mount === 'floor' ? spec.mountFloor : spec.mountCeiling;
+        const base = activeMount === 'wall' ? spec.mountWall : activeMount === 'floor' ? spec.mountFloor : spec.mountCeiling;
         state.fixture.offsetX = worldX - base[0];
         state.fixture.offsetZ = worldZ - base[2];
         placeFixture();
@@ -365,18 +454,15 @@ async function boot() {
   if (renderPipeline) renderPipeline.render();
   else renderer.render(scene, camera);
 
-  // Build UI
+  // Build Storefront + Admin Back-Office UI
   ui = new UI(document.getElementById('ui'), state, {
-    getUploads: (catId) => uploadsByCat[catId] || [],
-    getActiveUploadId: () => activeUploadId,
-    onRoomChange: (roomId) => {
-      const spec = rooms.setRoom(roomId);
-      // Reset horizontal/height offset cleanly when changing rooms
+    getCatalogDB: () => catalogDB,
+    onRoomChange: async (roomId) => {
+      rooms.setRoom(roomId);
       state.fixture.offsetX = 0;
       state.fixture.offsetZ = 0;
       state.fixture.heightOffset = 0;
-      if (!activeUploadId) loadCategoryBuiltin(state.category);
-      else placeFixture();
+      await loadProductIntoScene(state.productId, false);
       controller.goView('room', false);
       state.view = 'room';
       ui?.syncFixtureSliders();
@@ -384,48 +470,117 @@ async function boot() {
       saveState(state);
       ui?.showHint(t(roomId === 'staircase' ? 'rm_staircase_full' : 'rm_living_full'));
     },
-    onSelectCategory: (catId) => {
+    onToggleFurniture: (visible) => {
+      rooms.setShowFurniture(visible);
+      renderer.shadowMap.needsUpdate = true;
+      saveState(state);
+    },
+    onSelectCategory: async (catId) => {
       state.category = catId;
-      state.fixture.offsetX = 0;
-      state.fixture.offsetZ = 0;
-      state.fixture.heightOffset = 0;
-      state.fixture.scale = 1.0;
-      loadCategoryBuiltin(catId);
-      ui?.syncFixtureSliders();
+      const first = catalogDB.getByCategory(catId)[0];
+      if (first) await loadProductIntoScene(first.id, true);
       history.push({ ...state.fixture });
       ui?.syncHistory(history.canUndo(), history.canRedo());
       saveState(state);
     },
-    onSelectModel: (uploadId) => {
-      if (!uploadId) {
-        loadCategoryBuiltin(state.category);
-      } else {
-        const entry = (uploadsByCat[state.category] || []).find((u) => u.id === uploadId);
-        if (entry) mountFixtureObject(entry.fixture, entry.id);
-      }
+    onSelectProduct: async (productId) => {
+      await loadProductIntoScene(productId, true);
+      const prod = catalogDB.getById(productId);
+      ui?.refreshAll();
+      history.push({ ...state.fixture });
+      ui?.syncHistory(history.canUndo(), history.canRedo());
+      saveState(state);
+      if (prod) ui?.showHint(`${prod.name}${prod.modelMeta ? ` · ${prod.modelMeta.fileName}` : ''}`);
     },
-    onDeleteUpload: (uploadId) => {
-      const list = uploadsByCat[state.category] || [];
-      const idx = list.findIndex((u) => u.id === uploadId);
-      if (idx >= 0) list.splice(idx, 1);
-      if (activeUploadId === uploadId) loadCategoryBuiltin(state.category);
-    },
-    onUploadFile: async (file) => {
+    onAdminUploadModel: async (productId, file) => {
+      const prod = catalogDB.getById(productId);
+      if (!prod) return;
       ui?.showHint(`${t('upload_loading')} (${file.name})`);
       try {
-        const mount = getCategoryInfo().mount;
-        const loaded = await loadUploaded3DFile(file, mount, rooms.mats.metal);
-        const id = `up_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        uploadsByCat[state.category].push({ id, name: file.name, fixture: loaded });
-        state.fixture.offsetX = 0;
-        state.fixture.offsetZ = 0;
-        state.fixture.heightOffset = 0;
-        state.fixture.scale = 1.0;
-        mountFixtureObject(loaded, id);
-        ui?.refreshPanel();
-        ui?.showHint(`${t('upload_ok')}: ${file.name}`);
+        // Validate 3D file parses cleanly BEFORE saving permanently to IndexedDB!
+        const buf = await file.arrayBuffer();
+        const mount = prod.mount || CATEGORY_MAP[prod.category]?.mount || 'ceiling';
+        const parsed = await loadUploaded3DBuffer(buf, file.name, mount, rooms.mats.metal);
+        const rec = await catalogDB.saveModelFile(productId, file);
+        parsedModelCache.set(`${productId}:${rec.uploadedAt}:${mount}`, parsed);
+
+        if (state.productId === productId) {
+          mountFixtureObject(parsed, mount);
+        }
+        ui?.refreshAll();
+        ui?.showHint(`${t('upload_ok')}: ${prod.name} (${file.name})`);
       } catch (err) {
-        console.error('3D upload failed:', err);
+        console.error('Admin 3D upload failed:', err);
+        ui?.showHint(`${t('upload_err')}${err.message || err}`);
+      }
+    },
+    onAdminDeleteModel: async (productId) => {
+      await catalogDB.removeModelFile(productId);
+      if (state.productId === productId) await loadProductIntoScene(productId, false);
+      ui?.refreshAll();
+    },
+    onAdminAddProduct: async ({ name, category, mount, url, thumbFile, modelFile }) => {
+      try {
+        let thumb = '';
+        if (thumbFile) thumb = await fileToDataURL(thumbFile);
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+        const id = `${category}_${slug}_${Date.now().toString(36)}`;
+        const prod = {
+          id,
+          category,
+          name,
+          mount: mount || CATEGORY_MAP[category]?.mount || 'ceiling',
+          url: url || CATEGORY_MAP[category]?.url || 'https://luxedelier.com/',
+          thumb,
+          variant: 0,
+          order: -Date.now(),
+          modelMeta: null,
+        };
+        await catalogDB.upsertProduct(prod);
+        if (modelFile) {
+          const buf = await modelFile.arrayBuffer();
+          const parsed = await loadUploaded3DBuffer(buf, modelFile.name, prod.mount, rooms.mats.metal);
+          const rec = await catalogDB.saveModelFile(id, modelFile);
+          parsedModelCache.set(`${id}:${rec.uploadedAt}:${prod.mount}`, parsed);
+        }
+        ui?.refreshAll();
+        ui?.showHint(`${t('upload_ok')}: ${name}`);
+      } catch (err) {
+        console.error('Add product failed:', err);
+        ui?.showHint(`${t('upload_err')}${err.message || err}`);
+      }
+    },
+    onAdminDeleteProduct: async (productId) => {
+      await catalogDB.deleteProduct(productId);
+      if (state.productId === productId) {
+        const fallback = catalogDB.getByCategory(state.category)[0] || catalogDB.getAll()[0];
+        if (fallback) await loadProductIntoScene(fallback.id, true);
+      }
+      ui?.refreshAll();
+    },
+    onAdminExport: async () => {
+      try {
+        const json = await catalogDB.exportBundleJSON();
+        const blob = new Blob([json], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.download = `luxedelier-catalog-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.href = URL.createObjectURL(blob);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        ui?.showHint(t('export_ok'));
+      } catch (err) {
+        ui?.showHint(`${t('upload_err')}${err.message || err}`);
+      }
+    },
+    onAdminImport: async (file) => {
+      try {
+        const text = await file.text();
+        const res = await catalogDB.importBundleJSON(text);
+        parsedModelCache.clear();
+        await loadProductIntoScene(state.productId, false);
+        ui?.refreshAll();
+        ui?.showHint(`${t('import_ok')} (${res.productsCount} รุ่น · ${res.modelsCount} ไฟล์ 3D)`);
+      } catch (err) {
         ui?.showHint(`${t('upload_err')}${err.message || err}`);
       }
     },
@@ -474,7 +629,7 @@ async function boot() {
       ui?.syncHistory(history.canUndo(), history.canRedo());
       saveState(state);
     },
-    onResetAll: () => {
+    onResetAll: async () => {
       clearSavedState();
       const fresh = defaultState();
       Object.assign(state, fresh);
@@ -482,8 +637,9 @@ async function boot() {
       document.documentElement.lang = state.lang;
       document.title = t('app_title');
       rooms.setRoom(state.room);
+      rooms.setShowFurniture(state.showFurniture !== false);
       rooms.applyMaterials(state.materials, state.floorStyle);
-      loadCategoryBuiltin(state.category);
+      await loadProductIntoScene(state.productId, true);
       controller.setMode('look');
       controller.setEyeLevel(state.eyeLevel);
       controller.setFov(state.fov);
@@ -503,6 +659,11 @@ async function boot() {
     onSave: () => saveState(state),
   });
   ui.syncHistory(false, false);
+
+  // Support direct Admin link (?admin=1 or #admin)
+  if (location.hash === '#admin' || new URLSearchParams(location.search).get('admin') === '1') {
+    ui.openAdmin(true);
+  }
 
   setProgress(1.0);
   cover.classList.add('out');

@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { TileTextureSet, FloorTextureSet, MarbleTexture, createPlasterBump } from './textures.js';
 import { DEFAULT_MATERIALS, METALS } from './palette.js';
+import { createOutdoorGarden } from './garden.js';
+import { createLivingFurniture, createStaircaseFurniture } from './furniture.js';
 
 export const ROOM_SPECS = {
   staircase: {
@@ -10,13 +12,13 @@ export const ROOM_SPECS = {
     d: 7.4,
     mountCeiling: [0, 6.2, -0.35],
     mountWall: [0, 2.25, -3.55],
-    mountFloor: [0, 0, 0.35],
+    mountFloor: [-1.15, 0, 0.95],
     defaultCategory: 'sling',
     views: {
-      room:       { pos: [0.0, 1.72, 3.48],   yaw: 0.0,   pitch: 0.23 },
+      room:       { pos: [0.0, 1.72, 3.48],   yaw: 0.0,   pitch: 0.21 },
       chandelier: { pos: [1.55, 3.65, 1.65],  yaw: 0.68,  pitch: 0.14 },
       balcony:    { pos: [-1.85, 4.45, -1.65], yaw: -2.42, pitch: -0.16 },
-      window:     { pos: [-2.15, 1.72, 2.15], yaw: -0.58, pitch: 0.12 },
+      window:     { pos: [1.35, 1.82, 0.95],  yaw: 1.05,  pitch: 0.04 },
     },
   },
   living: {
@@ -26,13 +28,13 @@ export const ROOM_SPECS = {
     d: 8.0,
     mountCeiling: [0, 4.9, -0.25],
     mountWall: [0, 2.35, -3.82],
-    mountFloor: [0, 0, 0.25],
+    mountFloor: [-2.38, 0, 0.45],
     defaultCategory: 'modern_luxury',
     views: {
-      room:       { pos: [0.0, 1.60, 3.65],   yaw: 0.0,   pitch: 0.19 },
-      chandelier: { pos: [1.65, 2.75, 1.55],  yaw: 0.78,  pitch: 0.14 },
-      balcony:    { pos: [-2.55, 1.65, 2.35], yaw: -0.68, pitch: 0.10 },
-      window:     { pos: [2.45, 1.65, 2.25],  yaw: 0.65,  pitch: 0.10 },
+      room:       { pos: [0.0, 1.66, 3.82],   yaw: 0.0,   pitch: 0.08 },
+      chandelier: { pos: [1.65, 2.65, 1.65],  yaw: 0.72,  pitch: 0.14 },
+      balcony:    { pos: [-2.65, 1.72, 2.45], yaw: -0.66, pitch: 0.06 },
+      window:     { pos: [-0.75, 1.62, 1.25], yaw: -1.32, pitch: 0.03 },
     },
   },
 };
@@ -600,7 +602,7 @@ export function createRoomsManager() {
       const sh = new THREE.Shape();
       sh.moveTo(-hd - 0.2, 0); sh.lineTo(hd + 0.2, 0); sh.lineTo(hd + 0.2, h); sh.lineTo(-hd - 0.2, h); sh.closePath();
       const h1 = new THREE.Path();
-      h1.moveTo(-1.40, 0.38); h1.lineTo(1.50, 0.38); h1.lineTo(1.50, h - 0.35); h1.lineTo(-1.40, h - 0.35); h1.closePath();
+      h1.moveTo(-1.65, 0.36); h1.lineTo(1.75, 0.36); h1.lineTo(1.75, h - 0.30); h1.lineTo(-1.65, h - 0.30); h1.closePath();
       sh.holes.push(h1);
       const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.28, bevelEnabled: false }), mats.wall);
       mesh.rotation.y = rotY;
@@ -608,12 +610,12 @@ export function createRoomsManager() {
       mesh.castShadow = true; mesh.receiveShadow = true;
       livingRoom.add(mesh);
 
-      const cGeo = new THREE.PlaneGeometry(0.90, h - 0.12, 16, 2);
+      const cGeo = new THREE.PlaneGeometry(0.92, h - 0.12, 16, 2);
       const pos = cGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 20) * 0.045);
       cGeo.computeVertexNormals();
 
-      const cPosZ = flipPortal ? [-1.58, 1.72] : [-1.72, 1.58];
+      const cPosZ = flipPortal ? [-1.85, 1.98] : [-1.98, 1.85];
       cPosZ.forEach((cz) => {
         const curt = new THREE.Mesh(cGeo, mats.curtain);
         curt.rotation.y = rotY;
@@ -674,12 +676,12 @@ export function createRoomsManager() {
       slat.position.set(hw - 0.82, 0.52, bz);
       livingRoom.add(slat);
     }
-    // Backlit golden decorative arch panel on right back wall behind bar (Photo #2)
-    const barPanel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.25, 1.75), mats.coveWarmWash);
-    barPanel.position.set(hw - 0.04, 2.25, 2.45);
-    const barArchLed = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.026, 8, 28, Math.PI), mats.coveLed);
+    // Backlit golden decorative arch panel on solid right wall cleanly clear of the curtain (Photo #2)
+    const barPanel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.25, 1.48), mats.coveWarmWash);
+    barPanel.position.set(hw - 0.03, 2.25, 3.05);
+    const barArchLed = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.024, 8, 28, Math.PI), mats.coveLed);
     barArchLed.rotation.y = -Math.PI / 2;
-    barArchLed.position.set(hw - 0.07, 2.42, 2.45);
+    barArchLed.position.set(hw - 0.06, 2.42, 3.05);
     livingRoom.add(barPanel, barArchLed);
 
     // ── Dramatic 2-Tier Stepped Coffered Ceiling with Glowing Golden Cove LED (Photo #2!) ──
@@ -723,9 +725,24 @@ export function createRoomsManager() {
   }
   root.add(livingRoom);
 
+  // Mount lush sunlit European villa garden outside BOTH rooms' windows!
+  const garden = createOutdoorGarden();
+  root.add(garden);
+
+  // Mount luxury interior furnishings matching BOTH reference photos (toggleable!)
+  const stairFurniture = createStaircaseFurniture(mats);
+  stairRoom.add(stairFurniture);
+  const livingFurniture = createLivingFurniture(mats);
+  livingRoom.add(livingFurniture);
+
   const roomGroups = { staircase: stairRoom, living: livingRoom };
   let activeRoomId = 'staircase';
   livingRoom.visible = false;
+
+  function setShowFurniture(visible) {
+    stairFurniture.visible = visible;
+    livingFurniture.visible = visible;
+  }
 
   function setRoom(id) {
     activeRoomId = roomGroups[id] ? id : 'staircase';
@@ -787,6 +804,7 @@ export function createRoomsManager() {
     mats,
     getActiveSpec: () => ROOM_SPECS[activeRoomId],
     setRoom,
+    setShowFurniture,
     setCoveLight,
     setPortalDaylight,
     applyMaterials,

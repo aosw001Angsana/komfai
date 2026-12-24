@@ -478,16 +478,23 @@ function buildFloorTable(metalMat) {
   return finalizeFixture(root, parts, mats, 1.38, 15, 14);
 }
 
-export function createCategoryFixture(categoryId, metalMat, roomHeight = 5.4) {
+export function createCategoryFixture(categoryId, metalMat, roomHeight = 5.4, variant = 0) {
+  const scaleVar = 1 + (variant - 1) * 0.08;
+  let built;
   switch (categoryId) {
-    case 'sling':           return buildSling(metalMat, Math.min(3.75, roomHeight * 0.58));
-    case 'modern_luxury':   return buildModernLuxury(metalMat);
-    case 'classic':         return buildClassic(metalMat);
-    case 'modern':          return buildModern(metalMat);
-    case 'ceiling_crystal': return buildCeilingCrystal(metalMat);
-    case 'ceiling':         return buildCeiling(metalMat);
-    case 'wall':            return buildWallSconces(metalMat);
-    case 'floortable':      return buildFloorTable(metalMat);
-    default:                return buildClassic(metalMat);
+    case 'sling':           built = buildSling(metalMat, Math.min(3.75, roomHeight * 0.58) * (0.92 + variant * 0.07)); break;
+    case 'modern_luxury':   built = buildModernLuxury(metalMat); break;
+    case 'classic':         built = buildClassic(metalMat); break;
+    case 'modern':          built = buildModern(metalMat); break;
+    case 'ceiling_crystal': built = buildCeilingCrystal(metalMat); break;
+    case 'ceiling':         built = buildCeiling(metalMat); break;
+    case 'wall':            built = buildWallSconces(metalMat); break;
+    case 'floortable':      built = buildFloorTable(metalMat); break;
+    default:                built = buildClassic(metalMat); break;
   }
+  if (variant !== 0 && categoryId !== 'sling') {
+    built.group.rotation.y = variant * (Math.PI / 6);
+    built.group.scale.setScalar(scaleVar);
+  }
+  return built;
 }

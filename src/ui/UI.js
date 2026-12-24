@@ -1,5 +1,5 @@
 import { TILE_SWATCHES, METALS, LAMP_PRESETS } from '../scene/palette.js';
-import { LUXE_CATEGORIES } from '../scene/fixtures.js';
+import { LUXE_CATEGORIES } from '../data/catalog.js';
 import { SUPPORTED_EXTENSIONS } from '../scene/uploader.js';
 import { TIME_PRESETS } from '../scene/sky.js';
 import { t, setLang, compassLabel } from './i18n.js';
@@ -10,10 +10,26 @@ const ICON = {
   cam: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>`,
   eyeOff: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.9 4.2A10.9 10.9 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.2 3.2M6.6 6.6A13.5 13.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20"/></svg>`,
   gear: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+  admin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/></svg>`,
   play: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>`,
   pause: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
-  up: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+  up: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
 };
+
+function fmtSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 export function fmtTime(hours) {
   const totalMin = Math.round((((hours % 24) + 24) % 24) * 60) % (24 * 60);
@@ -33,19 +49,27 @@ export class UI {
     this.resetTimer = null;
     this.hintTimer = null;
 
+    // Storefront filter state
+    this.storeSearch = '';
+    this.storeOnlyUploaded = false;
+
+    // Admin Back-Office state
+    this.adminOpen = false;
+    this.adminCat = state.category || 'modern';
+    this.adminSearch = '';
+    this.adminAddOpen = false;
+
     setLang(state.lang);
     this.render();
-    this._bindGlobalDrop();
   }
 
   render() {
     const s = this.state;
     const views = ['room', 'chandelier', 'balcony', 'window'];
     this.root.innerHTML = `
-      <div class="drop-overlay">${t('upload_btn')} (${SUPPORTED_EXTENSIONS.join(' ')})</div>
       <div id="stats" class="stats ui-fade" ${s.showStats ? '' : 'hidden'}></div>
 
-      <!-- Left Showroom Panel: Products (8 Luxe Delier Categories + 3D Upload) | Room & Finishes -->
+      <!-- Left Storefront Panel: Real Luxe Delier Product Catalog | Room & Finishes -->
       <aside class="left-panel glass ui-fade" aria-label="${t('tab_products')}">
         <div class="tabs" role="tablist">
           <button class="tab ${s.tab === 'products' ? 'active' : ''}" data-tab="products" role="tab">${t('tab_products')}</button>
@@ -74,14 +98,20 @@ export class UI {
         <div class="hint-toast" id="hint-toast">${t(s.mode === 'move' ? 'hint_move' : 'hint_look')}</div>
       </div>
 
-      <!-- Top Right Toolbar -->
+      <!-- Top Right Toolbar (Admin Back-Office + Viewpoint + Capture + Hide + Settings) -->
       <div class="top-right ui-fade">
+        <button class="tool-btn glass admin-pill" id="btn-admin">${ICON.admin}<span class="lbl">${t('admin_btn')}</span></button>
         <button class="tool-btn glass" id="btn-view">${ICON.eye}<span class="lbl">${t('viewpoint')}</span></button>
         <button class="tool-btn glass sq-icon" id="btn-save" title="${t('save_pic')}" aria-label="${t('save_pic')}">${ICON.cam}</button>
         <button class="tool-btn glass sq-icon" id="btn-hide" title="${t('hide_ui')} (H)" aria-label="${t('hide_ui')}">${ICON.eyeOff}</button>
         <button class="tool-btn glass sq-icon" id="btn-settings" title="${t('settings')}" aria-label="${t('settings')}">${ICON.gear}</button>
       </div>
       <button class="show-ui-btn glass" id="btn-show-ui">${ICON.eye}<span>${t('show_ui')}</span></button>
+
+      <!-- Admin Back-Office Modal (Per-Product 3D Upload CMS) -->
+      <div class="admin-modal ${this.adminOpen ? 'open' : ''}" id="admin-modal" role="dialog" aria-modal="true" aria-label="${t('admin_title')}">
+        <div class="admin-shell" id="admin-shell"></div>
+      </div>
 
       <!-- Viewpoint Popover -->
       <div class="popover" id="pop-view" role="dialog" aria-label="${t('viewpoint')}">
@@ -179,13 +209,32 @@ export class UI {
     `;
 
     this._renderPanelBody();
+    if (this.adminOpen) this._renderAdmin();
     this._syncAllLampsButton();
     this._syncTimePresetHighlight();
     this._bind();
   }
 
-  refreshPanel() {
+  refreshAll() {
     this._renderPanelBody();
+    if (this.adminOpen) this._renderAdmin();
+  }
+
+  openAdmin(open = true, catId = null) {
+    this.adminOpen = open;
+    if (catId) this.adminCat = catId;
+    else if (open) this.adminCat = this.state.category;
+    const modal = this.root.querySelector('#admin-modal');
+    if (modal) modal.classList.toggle('open', open);
+    this.root.querySelector('#btn-admin')?.classList.toggle('active', open);
+    if (open) {
+      this.openPopover = null;
+      this.openLamp = null;
+      this._syncPopovers();
+      this._renderAdmin();
+    } else {
+      this._renderPanelBody();
+    }
   }
 
   _renderPanelBody() {
@@ -193,9 +242,14 @@ export class UI {
     const s = this.state;
 
     if (s.tab === 'products') {
+      const db = this.act.getCatalogDB();
+      const q = this.storeSearch.trim().toLowerCase();
+      let prods = db.getByCategory(s.category);
+      if (q) prods = prods.filter((p) => p.name.toLowerCase().includes(q));
+      if (this.storeOnlyUploaded) prods = prods.filter((p) => p.modelMeta || p.staticModelUrl);
+
+      const activeProd = db.getById(s.productId);
       const catInfo = LUXE_CATEGORIES.find((c) => c.id === s.category) || LUXE_CATEGORIES[0];
-      const uploads = this.act.getUploads(s.category) || [];
-      const activeUploadId = this.act.getActiveUploadId();
       const f = s.fixture;
       const m = s.materials;
 
@@ -203,36 +257,43 @@ export class UI {
         <div class="sec">
           <span class="sec-label">${t('cat_title')}</span>
           <div class="cat-grid">
-            ${LUXE_CATEGORIES.map((c) =>
-              `<button class="cat-btn ${s.category === c.id ? 'active' : ''}" data-cat="${c.id}">${t('cat_' + c.id)}</button>`
-            ).join('')}
+            ${LUXE_CATEGORIES.map((c) => {
+              const upCnt = db.countUploaded(c.id);
+              return `<button class="cat-btn ${s.category === c.id ? 'active' : ''}" data-cat="${c.id}">
+                <span>${t('cat_' + c.id)}</span>${upCnt > 0 ? `<em>${upCnt}</em>` : ''}
+              </button>`;
+            }).join('')}
           </div>
         </div>
 
         <div class="sec">
-          <span class="sec-label">${t('upload_title')}</span>
-          <label class="upload-zone" id="upload-zone">
-            ${ICON.up}
-            <strong>${t('upload_btn')}</strong>
-            <small>${t('upload_hint')}</small>
-            <input id="file-3d" type="file" accept="${SUPPORTED_EXTENSIONS.join(',')}">
-          </label>
-        </div>
-
-        <div class="sec">
-          <span class="sec-label">${t('model_list')}</span>
-          <div class="model-list">
-            <div class="model-row ${!activeUploadId ? 'active' : ''}">
-              <button class="model-pick" data-pick-model="builtin">✦ ${t('model_builtin')} (${t('cat_' + s.category)})</button>
-            </div>
-            ${uploads.map((u) => `
-              <div class="model-row ${activeUploadId === u.id ? 'active' : ''}">
-                <button class="model-pick" data-pick-model="${u.id}" title="${u.name}">📦 ${u.name}</button>
-                <button class="model-del" data-del-model="${u.id}" title="ลบ">×</button>
-              </div>
-            `).join('')}
+          <input class="search-input" id="prod-search" type="search" placeholder="${t('prod_search')}" value="${esc(this.storeSearch)}">
+          <div class="pills-wrap">
+            <button class="chip ${!this.storeOnlyUploaded ? 'active' : ''}" data-pfilter="all">${t('filter_all')} (${db.getByCategory(s.category).length})</button>
+            <button class="chip ${this.storeOnlyUploaded ? 'active' : ''}" data-pfilter="3d">${t('filter_3d')} (${db.countUploaded(s.category)})</button>
           </div>
         </div>
+
+        <div class="prod-grid" id="prod-grid">
+          ${prods.length === 0
+            ? `<div style="grid-column:1/-1;text-align:center;padding:18px 8px;color:var(--muted);font-size:12px">${t('no_products')}</div>`
+            : prods.map((p) => {
+                const hasCustom = Boolean(p.modelMeta || p.staticModelUrl);
+                return `<button class="prod-card ${s.productId === p.id ? 'active' : ''}" data-prod="${esc(p.id)}" title="${esc(p.name)}">
+                  <div class="prod-thumb-wrap">
+                    ${p.thumb
+                      ? `<img class="prod-thumb" src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><span class="prod-thumb-fallback" style="display:none">💡</span>`
+                      : `<span class="prod-thumb-fallback">💡</span>`
+                    }
+                    <span class="prod-badge ${hasCustom ? 'custom' : ''}">${t(hasCustom ? 'badge_3d_custom' : 'badge_3d_sample')}</span>
+                  </div>
+                  <div class="prod-name">${esc(p.name)}</div>
+                </button>`;
+              }).join('')
+          }
+        </div>
+
+        <button class="admin-shortcut" id="btn-open-admin-inline">⚙ ${t('manage_in_admin')}</button>
 
         <div class="divider"></div>
 
@@ -263,7 +324,7 @@ export class UI {
           </div>
         </div>
 
-        <a class="store-link" href="${catInfo.url}" target="_blank" rel="noopener">${t('visit_store')}</a>
+        <a class="store-link" href="${esc(activeProd?.url || catInfo.url)}" target="_blank" rel="noopener">${t('visit_product')}</a>
       `;
     } else {
       const m = s.materials;
@@ -275,6 +336,11 @@ export class UI {
             <button class="room-card ${s.room === 'living' ? 'active' : ''}" data-room-card="living">${t('rm_living')}</button>
           </div>
         </div>
+
+        <label class="sec-row" style="cursor:pointer;padding:4px 2px">
+          <span class="sec-label">${t('show_furniture')}</span>
+          <input id="chk-furniture" type="checkbox" ${s.showFurniture ? 'checked' : ''}>
+        </label>
 
         <div class="divider"></div>
 
@@ -316,29 +382,117 @@ export class UI {
     }
   }
 
-  _bindGlobalDrop() {
-    let dragDepth = 0;
-    addEventListener('dragenter', (e) => {
-      if (e.dataTransfer?.types?.includes('Files')) {
-        dragDepth++;
-        document.body.classList.add('file-drag');
-      }
-    });
-    addEventListener('dragover', (e) => {
-      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
-    });
-    addEventListener('dragleave', () => {
-      dragDepth = Math.max(0, dragDepth - 1);
-      if (dragDepth === 0) document.body.classList.remove('file-drag');
-    });
-    addEventListener('drop', (e) => {
-      dragDepth = 0;
-      document.body.classList.remove('file-drag');
-      const file = e.dataTransfer?.files?.[0];
-      if (!file) return;
-      e.preventDefault();
-      this.act.onUploadFile(file);
-    });
+  _renderAdmin() {
+    const shell = this.root.querySelector('#admin-shell');
+    if (!shell) return;
+    const db = this.act.getCatalogDB();
+    const totalCount = db.getAll().length;
+    const totalUp = db.countUploaded();
+    const q = this.adminSearch.trim().toLowerCase();
+    let list = db.getByCategory(this.adminCat);
+    if (q) list = list.filter((p) => p.name.toLowerCase().includes(q));
+
+    shell.innerHTML = `
+      <div class="admin-head">
+        <div>
+          <h2>${t('admin_title')}</h2>
+          <p>${t('admin_sub')} (${totalCount} รุ่น · อัปโหลด 3D แล้ว ${totalUp} รุ่น)</p>
+        </div>
+        <div class="admin-head-actions">
+          <button class="btn-ghost" id="adm-export">${t('admin_export')}</button>
+          <label class="btn-ghost">${t('admin_import')}<input id="adm-import" type="file" accept=".json"></label>
+          <button class="btn-primary" id="adm-close">${t('admin_back')}</button>
+        </div>
+      </div>
+
+      <div class="admin-toolbar">
+        <div class="admin-cat-tabs">
+          ${LUXE_CATEGORIES.map((c) => {
+            const cnt = db.getByCategory(c.id).length;
+            const up = db.countUploaded(c.id);
+            return `<button class="chip ${this.adminCat === c.id ? 'active' : ''}" data-adm-cat="${c.id}">
+              ${t('cat_' + c.id)} (${cnt}${up ? ` · ${up} 3D` : ''})
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="admin-search-wrap">
+          <input class="search-input" id="adm-search" type="search" placeholder="${t('prod_search')}" value="${esc(this.adminSearch)}">
+          <button class="btn-primary" id="adm-toggle-add">${t('admin_add_btn')}</button>
+        </div>
+      </div>
+
+      <form class="admin-add-form ${this.adminAddOpen ? 'open' : ''}" id="adm-add-form">
+        <div class="f-col">
+          <label>${t('admin_f_name')}</label>
+          <input id="add-name" type="text" required placeholder="เช่น Pendant N-2099">
+        </div>
+        <div class="f-col">
+          <label>${t('admin_f_cat')}</label>
+          <select id="add-cat">
+            ${LUXE_CATEGORIES.map((c) =>
+              `<option value="${c.id}" ${c.id === this.adminCat ? 'selected' : ''}>${t('cat_' + c.id)}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="f-col">
+          <label>${t('admin_f_mount')}</label>
+          <select id="add-mount">
+            <option value="ceiling">${t('mnt_ceiling')}</option>
+            <option value="wall">${t('mnt_wall')}</option>
+            <option value="floor">${t('mnt_floor')}</option>
+          </select>
+        </div>
+        <div class="f-col">
+          <label>${t('admin_f_url')}</label>
+          <input id="add-url" type="text" placeholder="https://luxedelier.com/product/...">
+        </div>
+        <div class="f-col">
+          <label>${t('admin_f_thumb')}</label>
+          <input id="add-thumb" type="file" accept="image/*">
+        </div>
+        <div class="f-col">
+          <label>${t('admin_f_model')}</label>
+          <input id="add-model" type="file" accept="${SUPPORTED_EXTENSIONS.join(',')}">
+        </div>
+        <div class="admin-add-actions">
+          <button type="button" class="btn-ghost" id="add-cancel">${t('admin_f_cancel')}</button>
+          <button type="submit" class="btn-primary">${t('admin_f_save')}</button>
+        </div>
+      </form>
+
+      <div class="admin-list" id="adm-list">
+        ${list.map((p) => {
+          const has3d = Boolean(p.modelMeta || p.staticModelUrl);
+          const statusTxt = p.modelMeta
+            ? `✓ ${esc(p.modelMeta.fileName)} (${fmtSize(p.modelMeta.size)})`
+            : p.staticModelUrl
+              ? `✓ ${esc(p.staticModelUrl)}`
+              : t('admin_status_none');
+          return `<div class="admin-row ${has3d ? 'has-3d' : ''}" data-adm-row="${esc(p.id)}">
+            <div class="admin-row-thumb">
+              ${p.thumb
+                ? `<img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'">`
+                : `<span>💡</span>`
+              }
+            </div>
+            <div class="admin-row-info">
+              <strong>${esc(p.name)}</strong>
+              <small>${t('cat_' + p.category)} · ${t('mnt_' + p.mount)}</small>
+            </div>
+            <div class="admin-row-status ${has3d ? 'ok' : ''}">${statusTxt}</div>
+            <div class="admin-row-btns">
+              <label class="btn-upload-3d">
+                ${ICON.up}<span>${t(has3d ? 'admin_replace_3d' : 'admin_upload_3d')}</span>
+                <input type="file" data-adm-upload="${esc(p.id)}" accept="${SUPPORTED_EXTENSIONS.join(',')}">
+              </label>
+              <button class="btn-ghost" data-adm-preview="${esc(p.id)}">${t('admin_preview_3d')}</button>
+              ${has3d ? `<button class="btn-danger-sm" data-adm-del3d="${esc(p.id)}">${t('admin_del_3d')}</button>` : ''}
+              <button class="btn-danger-sm" data-adm-delprod="${esc(p.id)}" title="${t('admin_del_prod')}">×</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `;
   }
 
   _bind() {
@@ -359,20 +513,23 @@ export class UI {
       b.addEventListener('click', () => this.selectRoom(b.dataset.room))
     );
 
-    // Delegated panel-body events
+    // Delegated Storefront panel-body events
     const body = r.querySelector('#panel-body');
     body.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      if (btn.dataset.cat) {
+      if (btn.id === 'btn-open-admin-inline') {
+        this.openAdmin(true, this.state.category);
+      } else if (btn.dataset.cat) {
         this.state.category = btn.dataset.cat;
+        this.storeSearch = '';
         this.act.onSelectCategory(btn.dataset.cat);
         this._renderPanelBody();
-      } else if (btn.dataset.pickModel) {
-        this.act.onSelectModel(btn.dataset.pickModel === 'builtin' ? null : btn.dataset.pickModel);
+      } else if (btn.dataset.pfilter) {
+        this.storeOnlyUploaded = btn.dataset.pfilter === '3d';
         this._renderPanelBody();
-      } else if (btn.dataset.delModel) {
-        this.act.onDeleteUpload(btn.dataset.delModel);
+      } else if (btn.dataset.prod) {
+        this.act.onSelectProduct(btn.dataset.prod);
         this._renderPanelBody();
       } else if (btn.dataset.metal) {
         const p = METALS[btn.dataset.metal];
@@ -396,16 +553,21 @@ export class UI {
     });
 
     body.addEventListener('change', (e) => {
-      if (e.target.id === 'file-3d' && e.target.files?.[0]) {
-        const file = e.target.files[0];
-        e.target.value = '';
-        this.act.onUploadFile(file);
+      if (e.target.id === 'chk-furniture') {
+        this.state.showFurniture = e.target.checked;
+        this.act.onToggleFurniture(this.state.showFurniture);
       }
     });
 
     body.addEventListener('input', (e) => {
       const el = e.target;
-      if (el.dataset.matInput) {
+      if (el.id === 'prod-search') {
+        this.storeSearch = el.value;
+        const pos = el.selectionStart;
+        this._renderPanelBody();
+        const nextEl = body.querySelector('#prod-search');
+        if (nextEl) { nextEl.focus(); nextEl.setSelectionRange(pos, pos); }
+      } else if (el.dataset.matInput) {
         const k = el.dataset.matInput;
         this.state.materials[k] = el.value;
         el.parentElement.style.setProperty('--c', el.value);
@@ -429,6 +591,81 @@ export class UI {
       }
     });
 
+    // Delegated Admin Back-Office events
+    const modal = r.querySelector('#admin-modal');
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) { this.openAdmin(false); return; }
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.id === 'adm-close') {
+        this.openAdmin(false);
+      } else if (btn.id === 'adm-toggle-add') {
+        this.adminAddOpen = !this.adminAddOpen;
+        this._renderAdmin();
+      } else if (btn.id === 'add-cancel') {
+        this.adminAddOpen = false;
+        this._renderAdmin();
+      } else if (btn.id === 'adm-export') {
+        this.act.onAdminExport();
+      } else if (btn.dataset.admCat) {
+        this.adminCat = btn.dataset.admCat;
+        this.adminSearch = '';
+        this._renderAdmin();
+      } else if (btn.dataset.admPreview) {
+        const pid = btn.dataset.admPreview;
+        this.openAdmin(false);
+        this.act.onSelectProduct(pid);
+        this._renderPanelBody();
+      } else if (btn.dataset.admDel3d) {
+        this.act.onAdminDeleteModel(btn.dataset.admDel3d);
+      } else if (btn.dataset.admDelprod) {
+        this.act.onAdminDeleteProduct(btn.dataset.admDelprod);
+      }
+    });
+
+    modal.addEventListener('input', (e) => {
+      if (e.target.id === 'adm-search') {
+        this.adminSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        this._renderAdmin();
+        const nextEl = modal.querySelector('#adm-search');
+        if (nextEl) { nextEl.focus(); nextEl.setSelectionRange(pos, pos); }
+      }
+    });
+
+    modal.addEventListener('change', (e) => {
+      const el = e.target;
+      if (el.dataset.admUpload && el.files?.[0]) {
+        const pid = el.dataset.admUpload;
+        const file = el.files[0];
+        el.value = '';
+        this.act.onAdminUploadModel(pid, file);
+      } else if (el.id === 'adm-import' && el.files?.[0]) {
+        const file = el.files[0];
+        el.value = '';
+        this.act.onAdminImport(file);
+      } else if (el.id === 'add-cat') {
+        const cat = LUXE_CATEGORIES.find((c) => c.id === el.value);
+        const mSel = modal.querySelector('#add-mount');
+        if (cat && mSel) mSel.value = cat.mount;
+      }
+    });
+
+    modal.addEventListener('submit', (e) => {
+      if (e.target.id !== 'adm-add-form') return;
+      e.preventDefault();
+      const name = modal.querySelector('#add-name').value.trim();
+      if (!name) return;
+      const category = modal.querySelector('#add-cat').value;
+      const mount = modal.querySelector('#add-mount').value;
+      const url = modal.querySelector('#add-url').value.trim();
+      const thumbFile = modal.querySelector('#add-thumb').files?.[0] || null;
+      const modelFile = modal.querySelector('#add-model').files?.[0] || null;
+      this.adminAddOpen = false;
+      this.adminCat = category;
+      this.act.onAdminAddProduct({ name, category, mount, url, thumbFile, modelFile });
+    });
+
     // Mode toggle & Move controls
     r.querySelectorAll('[data-mode]').forEach((b) =>
       b.addEventListener('click', () => this.setMode(b.dataset.mode))
@@ -443,6 +680,7 @@ export class UI {
       this.openLamp = null;
       this._syncPopovers();
     };
+    r.querySelector('#btn-admin').addEventListener('click', () => this.openAdmin(!this.adminOpen));
     r.querySelector('#btn-view').addEventListener('click', () => togglePop('view'));
     r.querySelector('#btn-settings').addEventListener('click', () => togglePop('settings'));
     r.querySelector('#btn-save').addEventListener('click', () => this.act.onSavePicture());

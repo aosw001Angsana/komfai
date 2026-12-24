@@ -1,13 +1,15 @@
 import { DEFAULT_MATERIALS } from './scene/palette.js';
 
-const STORAGE_KEY = 'luxedelier-3d-showroom-v6';
+const STORAGE_KEY = 'luxedelier-3d-showroom-v7';
 
 export function defaultState() {
   return {
     lang: 'th',
     tab: 'products', // 'products' | 'room'
-    room: 'staircase', // 'staircase' | 'living'
-    category: 'sling', // LUXE_CATEGORIES id
+    room: 'living', // default to richly furnished Grand Living Salon or Staircase Foyer (both 1-click switchable!)
+    category: 'modern_luxury', // LUXE_CATEGORIES id
+    productId: 'modern_luxury_pendant-c-6128g',
+    showFurniture: true,
     mode: 'look', // 'look' | 'move'
     quality: 'auto',
     denoise: false, // Optional SSGI (off by default for locked 60 FPS)

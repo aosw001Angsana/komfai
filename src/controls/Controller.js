@@ -210,8 +210,9 @@ export class Controller {
     }, { passive: false });
 
     const isTextInput = (target) => {
+      if (document.querySelector('.admin-modal.open')) return true;
       if (!target) return false;
-      if (target.tagName === 'TEXTAREA') return true;
+      if (target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return true;
       if (target.tagName === 'INPUT') {
         const ty = (target.type || '').toLowerCase();
         return ty === 'text' || ty === 'search' || ty === 'email' || ty === 'password' || ty === 'number';
