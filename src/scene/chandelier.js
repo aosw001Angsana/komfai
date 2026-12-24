@@ -231,11 +231,20 @@ export function createChandelier(ceilingY, metalMat) {
     root.add(mesh);
   });
 
-  // Clean physical point light inside chandelier for smooth noise-free MIS illumination
-  const light = new THREE.PointLight('#ffd29a', 7.4, 15, 2);
+  // Clean physical point light inside chandelier (casts soft shadows at 60 FPS!)
+  const light = new THREE.PointLight('#ffd29a', 8.5, 14, 2);
   light.position.set(0, bodyTop - 0.44, 0);
   light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  light.shadow.bias = -0.0012;
+  light.shadow.normalBias = 0.025;
+  light.shadow.radius = 4;
   root.add(light);
+
+  // Subtle upward ceiling bounce illuminating the medallion & upper tiles
+  const bounceLight = new THREE.PointLight('#ffd29a', 3.4, 7, 2);
+  bounceLight.position.set(0, bodyTop - 0.14, 0);
+  root.add(bounceLight);
 
   // Dispose temp geometries
   [...metalParts, ...crystalParts, ...candleParts, ...bulbParts].forEach((g) => g.dispose());
@@ -243,9 +252,11 @@ export function createChandelier(ceilingY, metalMat) {
   function setLamp(on, hex, brightness) {
     const c = new THREE.Color(hex);
     light.color.copy(c);
-    light.intensity = on ? 7.4 * brightness : 0;
+    light.intensity = on ? 8.5 * brightness : 0;
+    bounceLight.color.copy(c);
+    bounceLight.intensity = on ? 3.4 * brightness : 0;
     bulbMat.emissive.copy(c);
-    bulbMat.emissiveIntensity = on ? 2.6 * Math.sqrt(brightness) : 0;
+    bulbMat.emissiveIntensity = on ? 3.2 * Math.sqrt(brightness) : 0;
   }
 
   return { group: root, light, bulbMat, crystalMat, setLamp };
@@ -285,16 +296,16 @@ export function createWallSconce(name, x, y, z, metalMat) {
     g.add(mesh);
   });
 
-  const light = new THREE.PointLight('#ffd29a', 1.75, 7.5, 2);
-  light.position.set(0.165, 0.085, 0);
+  const light = new THREE.PointLight('#ffd29a', 2.4, 6.5, 2);
+  light.position.set(0.18, 0.085, 0);
   g.add(light);
 
   function setLamp(on, hex, brightness) {
     const c = new THREE.Color(hex);
     light.color.copy(c);
-    light.intensity = on ? 1.75 * brightness : 0;
+    light.intensity = on ? 2.4 * brightness : 0;
     globeMat.emissive.copy(c);
-    globeMat.emissiveIntensity = on ? 2.6 * Math.sqrt(brightness) : 0;
+    globeMat.emissiveIntensity = on ? 3.2 * Math.sqrt(brightness) : 0;
   }
 
   return { group: g, light, globeMat, setLamp };

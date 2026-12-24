@@ -15,7 +15,7 @@ export function defaultState() {
     eyeLevel: 1.52, // 1.00..1.95 m
     fov: 68, // 28..82 deg
     view: 'room',
-    time: 6.55, // 06:33 morning default matching cozy reference look
+    time: 7.75, // 07:45 bright sunny morning default
     clouds: 0.25,
     playing: false,
     tile: {

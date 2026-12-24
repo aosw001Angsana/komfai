@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { reflector } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   TileTextureSet,
@@ -150,14 +151,15 @@ export function createSceneContent() {
     vase: new THREE.MeshStandardMaterial({ color: DEFAULT_MATERIALS.vase, roughness: 0.52 }),
     mug: new THREE.MeshStandardMaterial({ color: DEFAULT_MATERIALS.mug, roughness: 0.25 }),
     bowl: new THREE.MeshStandardMaterial({ color: DEFAULT_MATERIALS.bowl, roughness: 0.32 }),
-    mirror: new THREE.MeshStandardMaterial({ color: '#f6f8fa', metalness: 1.0, roughness: 0.015 }),
+    // Real-time planar mirror using Three.js r188 TSL reflector() at 60 FPS!
+    mirror: null,
     glass: new THREE.MeshPhysicalMaterial({
       color: '#f2f7ff',
       roughness: 0.04,
       metalness: 0.05,
       transparent: true,
-      opacity: 0.07,
-      reflectivity: 0.7,
+      opacity: 0.08,
+      reflectivity: 0.75,
     }),
   };
 
@@ -407,23 +409,35 @@ export function createSceneContent() {
   const sconceR = createWallSconce('sconceR', -hw, 1.84, -0.62, mats.metal);
   root.add(sconceL.group, sconceR.group);
 
-  // Arched Brass Mirror on left wall (real specular reflection in Path Tracer!)
+  // Arched Brass Mirror on left wall with 100% REAL-TIME 60 FPS Planar Reflection (TSL reflector())!
   const mirrorGroup = new THREE.Group();
   mirrorGroup.position.set(-hw + 0.015, 1.24, -0.02);
   mirrorGroup.rotation.y = Math.PI / 2;
+
+  const mirrorReflection = reflector({ resolutionScale: 0.6 });
+  mirrorReflection.target.position.set(0, 0, 0.018);
+  mirrorGroup.add(mirrorReflection.target);
+
+  // Crisp, un-blown-out silvered mirror (MeshBasicNodeMaterial avoids double-lighting & bloom washout!)
+  const mirrorMat = new THREE.MeshBasicNodeMaterial();
+  mirrorMat.colorNode = mirrorReflection.rgb.mul(0.86);
+  mats.mirror = mirrorMat;
+
   const mw = 0.42, mh = 0.72;
   const mShape = new THREE.Shape();
   mShape.moveTo(-mw, 0);
   mShape.lineTo(mw, 0);
   mShape.lineTo(mw, mh);
   mShape.absarc(0, mh, mw, 0, Math.PI, false);
-  const mGlass = new THREE.Mesh(new THREE.ShapeGeometry(mShape, 28), mats.mirror);
-  mGlass.position.z = 0.016;
+  const mGlass = new THREE.Mesh(new THREE.ShapeGeometry(mShape, 28), mirrorMat);
+  mGlass.position.z = 0.018;
+  mGlass.castShadow = false;
   const mBack = new THREE.Mesh(new THREE.ExtrudeGeometry(mShape, { depth: 0.022, bevelEnabled: false }), mats.metal);
   mBack.scale.set(1.045, 1.028, 1);
   mBack.position.set(0, -0.015, -0.008);
   mirrorGroup.add(mBack, mGlass);
   tag(mirrorGroup, 'chandelier');
+  mGlass.castShadow = false;
   root.add(mirrorGroup);
 
   // ── 3. Floating Oak Credenza / Console Cabinet under the Mirror ──────────
@@ -941,18 +955,18 @@ export function createSceneContent() {
     candle: (on, hex, br) => {
       const c = new THREE.Color(hex);
       candleLight.color.copy(c);
-      candleLight.intensity = on ? 0.85 * br : 0;
+      candleLight.intensity = on ? 1.2 * br : 0;
       flame.visible = on;
       flameMat.emissive.copy(c);
-      flameMat.emissiveIntensity = on ? 3.2 * Math.sqrt(br) : 0;
+      flameMat.emissiveIntensity = on ? 4.5 * Math.sqrt(br) : 0;
     },
     float: (on, hex, br) => {
       const c = new THREE.Color(hex);
       floatGroup.visible = on;
       floatLight.color.copy(c);
-      floatLight.intensity = on ? 9.5 * br : 0;
+      floatLight.intensity = on ? 10.0 * br : 0;
       floatBulbMat.emissive.copy(c);
-      floatBulbMat.emissiveIntensity = on ? 2.5 * Math.sqrt(br) : 0;
+      floatBulbMat.emissiveIntensity = on ? 3.2 * Math.sqrt(br) : 0;
     },
   };
 
