@@ -6,7 +6,7 @@ Interactive real-time **WebGPU** 3D lighting & chandelier showroom with a built-
 **Admin Back-Office (ระบบหลังบ้าน):** https://aosw001angsana.github.io/komfai/#admin
 
 ## Key Features
-- **Product-by-Product Real Luxe Delier Catalog (80 SKUs across 8 Categories)**:
+- **Product-by-Product Real Luxe Delier Catalog (All 541 SKUs across 8 Categories)**:
   - `Sling`, `Modern Luxury`, `Classic`, `Modern`, `Ceiling Crystal`, `Ceiling`, `Wall`, `Floor + Table`
   - Individual product cards with real thumbnails, SKU search, filter by uploaded 3D status, and direct links to `luxedelier.com`
 - **Admin Back-Office (`ระบบหลังบ้าน`) + Persistent `IndexedDB` Storage**:

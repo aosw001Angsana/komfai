@@ -58,6 +58,7 @@ export class UI {
     this.adminCat = state.category || 'modern';
     this.adminSearch = '';
     this.adminAddOpen = false;
+    this.adminShowAllRows = false;
 
     setLang(state.lang);
     this.render();
@@ -237,17 +238,40 @@ export class UI {
     }
   }
 
+  _renderProductCardsHTML() {
+    const db = this.act.getCatalogDB();
+    const s = this.state;
+    const q = this.storeSearch.trim().toLowerCase();
+    // When user types a search query, search across ALL 541 Luxe Delier products!
+    let prods = q ? db.getAll() : db.getByCategory(s.category);
+    if (q) prods = prods.filter((p) => p.name.toLowerCase().includes(q));
+    if (this.storeOnlyUploaded) prods = prods.filter((p) => p.modelMeta || p.staticModelUrl);
+
+    if (prods.length === 0) {
+      return `<div style="grid-column:1/-1;text-align:center;padding:18px 8px;color:var(--muted);font-size:12px">${t('no_products')}</div>`;
+    }
+    return prods.map((p) => {
+      const hasCustom = Boolean(p.modelMeta || p.staticModelUrl);
+      return `<button class="prod-card ${s.productId === p.id ? 'active' : ''}" data-prod="${esc(p.id)}" title="${esc(p.name)} (${t('cat_' + p.category)})">
+        <div class="prod-thumb-wrap">
+          ${p.thumb
+            ? `<img class="prod-thumb" src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><span class="prod-thumb-fallback" style="display:none">💡</span>`
+            : `<span class="prod-thumb-fallback">💡</span>`
+          }
+          <span class="prod-badge ${hasCustom ? 'custom' : ''}">${t(hasCustom ? 'badge_3d_custom' : 'badge_3d_sample')}</span>
+        </div>
+        <div class="prod-name">${esc(p.name)}</div>
+      </button>`;
+    }).join('');
+  }
+
   _renderPanelBody() {
     const body = this.root.querySelector('#panel-body');
     const s = this.state;
 
     if (s.tab === 'products') {
       const db = this.act.getCatalogDB();
-      const q = this.storeSearch.trim().toLowerCase();
-      let prods = db.getByCategory(s.category);
-      if (q) prods = prods.filter((p) => p.name.toLowerCase().includes(q));
-      if (this.storeOnlyUploaded) prods = prods.filter((p) => p.modelMeta || p.staticModelUrl);
-
+      const totalAll = db.getAll().length;
       const activeProd = db.getById(s.productId);
       const catInfo = LUXE_CATEGORIES.find((c) => c.id === s.category) || LUXE_CATEGORIES[0];
       const f = s.fixture;
@@ -255,12 +279,13 @@ export class UI {
 
       body.innerHTML = `
         <div class="sec">
-          <span class="sec-label">${t('cat_title')}</span>
+          <span class="sec-label">${t('cat_title')} · ${totalAll} รุ่น</span>
           <div class="cat-grid">
             ${LUXE_CATEGORIES.map((c) => {
+              const cnt = db.getByCategory(c.id).length;
               const upCnt = db.countUploaded(c.id);
               return `<button class="cat-btn ${s.category === c.id ? 'active' : ''}" data-cat="${c.id}">
-                <span>${t('cat_' + c.id)}</span>${upCnt > 0 ? `<em>${upCnt}</em>` : ''}
+                <span>${t('cat_' + c.id)} (${cnt})</span>${upCnt > 0 ? `<em>${upCnt}</em>` : ''}
               </button>`;
             }).join('')}
           </div>
@@ -275,22 +300,7 @@ export class UI {
         </div>
 
         <div class="prod-grid" id="prod-grid">
-          ${prods.length === 0
-            ? `<div style="grid-column:1/-1;text-align:center;padding:18px 8px;color:var(--muted);font-size:12px">${t('no_products')}</div>`
-            : prods.map((p) => {
-                const hasCustom = Boolean(p.modelMeta || p.staticModelUrl);
-                return `<button class="prod-card ${s.productId === p.id ? 'active' : ''}" data-prod="${esc(p.id)}" title="${esc(p.name)}">
-                  <div class="prod-thumb-wrap">
-                    ${p.thumb
-                      ? `<img class="prod-thumb" src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><span class="prod-thumb-fallback" style="display:none">💡</span>`
-                      : `<span class="prod-thumb-fallback">💡</span>`
-                    }
-                    <span class="prod-badge ${hasCustom ? 'custom' : ''}">${t(hasCustom ? 'badge_3d_custom' : 'badge_3d_sample')}</span>
-                  </div>
-                  <div class="prod-name">${esc(p.name)}</div>
-                </button>`;
-              }).join('')
-          }
+          ${this._renderProductCardsHTML()}
         </div>
 
         <button class="admin-shortcut" id="btn-open-admin-inline">⚙ ${t('manage_in_admin')}</button>
@@ -382,15 +392,58 @@ export class UI {
     }
   }
 
+  _renderAdminRowsHTML() {
+    const db = this.act.getCatalogDB();
+    const q = this.adminSearch.trim().toLowerCase();
+    let list = q ? db.getAll() : db.getByCategory(this.adminCat);
+    if (q) list = list.filter((p) => p.name.toLowerCase().includes(q));
+
+    const limit = (!q && this.adminCat === 'all' && !this.adminShowAllRows) ? 120 : list.length;
+    const slice = list.slice(0, limit);
+
+    const rowsHtml = slice.map((p) => {
+      const has3d = Boolean(p.modelMeta || p.staticModelUrl);
+      const statusTxt = p.modelMeta
+        ? `✓ ${esc(p.modelMeta.fileName)} (${fmtSize(p.modelMeta.size)})`
+        : p.staticModelUrl
+          ? `✓ ${esc(p.staticModelUrl)}`
+          : t('admin_status_none');
+      return `<div class="admin-row ${has3d ? 'has-3d' : ''}" data-adm-row="${esc(p.id)}">
+        <div class="admin-row-thumb">
+          ${p.thumb
+            ? `<img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'">`
+            : `<span>💡</span>`
+          }
+        </div>
+        <div class="admin-row-info">
+          <strong>${esc(p.name)}</strong>
+          <small>${t('cat_' + p.category)} · ${t('mnt_' + p.mount)}</small>
+        </div>
+        <div class="admin-row-status ${has3d ? 'ok' : ''}">${statusTxt}</div>
+        <div class="admin-row-btns">
+          <label class="btn-upload-3d">
+            ${ICON.up}<span>${t(has3d ? 'admin_replace_3d' : 'admin_upload_3d')}</span>
+            <input type="file" data-adm-upload="${esc(p.id)}" accept="${SUPPORTED_EXTENSIONS.join(',')}">
+          </label>
+          <button class="btn-ghost" data-adm-preview="${esc(p.id)}">${t('admin_preview_3d')}</button>
+          ${has3d ? `<button class="btn-danger-sm" data-adm-del3d="${esc(p.id)}">${t('admin_del_3d')}</button>` : ''}
+          <button class="btn-danger-sm" data-adm-delprod="${esc(p.id)}" title="${t('admin_del_prod')}">×</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    const moreBtn = list.length > limit
+      ? `<button class="btn-ghost" id="adm-show-more" style="justify-self:center;margin-top:6px">แสดงทั้งหมดทุกหมวด (${list.length} รุ่น)</button>`
+      : '';
+    return (rowsHtml || `<div style="text-align:center;padding:24px;color:var(--muted)">${t('no_products')}</div>`) + moreBtn;
+  }
+
   _renderAdmin() {
     const shell = this.root.querySelector('#admin-shell');
     if (!shell) return;
     const db = this.act.getCatalogDB();
     const totalCount = db.getAll().length;
     const totalUp = db.countUploaded();
-    const q = this.adminSearch.trim().toLowerCase();
-    let list = db.getByCategory(this.adminCat);
-    if (q) list = list.filter((p) => p.name.toLowerCase().includes(q));
 
     shell.innerHTML = `
       <div class="admin-head">
@@ -407,6 +460,9 @@ export class UI {
 
       <div class="admin-toolbar">
         <div class="admin-cat-tabs">
+          <button class="chip ${this.adminCat === 'all' ? 'active' : ''}" data-adm-cat="all">
+            ${t('filter_all')} (${totalCount}${totalUp ? ` · ${totalUp} 3D` : ''})
+          </button>
           ${LUXE_CATEGORIES.map((c) => {
             const cnt = db.getByCategory(c.id).length;
             const up = db.countUploaded(c.id);
@@ -430,7 +486,7 @@ export class UI {
           <label>${t('admin_f_cat')}</label>
           <select id="add-cat">
             ${LUXE_CATEGORIES.map((c) =>
-              `<option value="${c.id}" ${c.id === this.adminCat ? 'selected' : ''}>${t('cat_' + c.id)}</option>`
+              `<option value="${c.id}" ${c.id === (this.adminCat === 'all' ? 'modern' : this.adminCat) ? 'selected' : ''}>${t('cat_' + c.id)}</option>`
             ).join('')}
           </select>
         </div>
@@ -461,36 +517,7 @@ export class UI {
       </form>
 
       <div class="admin-list" id="adm-list">
-        ${list.map((p) => {
-          const has3d = Boolean(p.modelMeta || p.staticModelUrl);
-          const statusTxt = p.modelMeta
-            ? `✓ ${esc(p.modelMeta.fileName)} (${fmtSize(p.modelMeta.size)})`
-            : p.staticModelUrl
-              ? `✓ ${esc(p.staticModelUrl)}`
-              : t('admin_status_none');
-          return `<div class="admin-row ${has3d ? 'has-3d' : ''}" data-adm-row="${esc(p.id)}">
-            <div class="admin-row-thumb">
-              ${p.thumb
-                ? `<img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'">`
-                : `<span>💡</span>`
-              }
-            </div>
-            <div class="admin-row-info">
-              <strong>${esc(p.name)}</strong>
-              <small>${t('cat_' + p.category)} · ${t('mnt_' + p.mount)}</small>
-            </div>
-            <div class="admin-row-status ${has3d ? 'ok' : ''}">${statusTxt}</div>
-            <div class="admin-row-btns">
-              <label class="btn-upload-3d">
-                ${ICON.up}<span>${t(has3d ? 'admin_replace_3d' : 'admin_upload_3d')}</span>
-                <input type="file" data-adm-upload="${esc(p.id)}" accept="${SUPPORTED_EXTENSIONS.join(',')}">
-              </label>
-              <button class="btn-ghost" data-adm-preview="${esc(p.id)}">${t('admin_preview_3d')}</button>
-              ${has3d ? `<button class="btn-danger-sm" data-adm-del3d="${esc(p.id)}">${t('admin_del_3d')}</button>` : ''}
-              <button class="btn-danger-sm" data-adm-delprod="${esc(p.id)}" title="${t('admin_del_prod')}">×</button>
-            </div>
-          </div>`;
-        }).join('')}
+        ${this._renderAdminRowsHTML()}
       </div>
     `;
   }
@@ -563,10 +590,8 @@ export class UI {
       const el = e.target;
       if (el.id === 'prod-search') {
         this.storeSearch = el.value;
-        const pos = el.selectionStart;
-        this._renderPanelBody();
-        const nextEl = body.querySelector('#prod-search');
-        if (nextEl) { nextEl.focus(); nextEl.setSelectionRange(pos, pos); }
+        const grid = body.querySelector('#prod-grid');
+        if (grid) grid.innerHTML = this._renderProductCardsHTML();
       } else if (el.dataset.matInput) {
         const k = el.dataset.matInput;
         this.state.materials[k] = el.value;
@@ -610,7 +635,12 @@ export class UI {
       } else if (btn.dataset.admCat) {
         this.adminCat = btn.dataset.admCat;
         this.adminSearch = '';
+        this.adminShowAllRows = false;
         this._renderAdmin();
+      } else if (btn.id === 'adm-show-more') {
+        this.adminShowAllRows = true;
+        const listEl = modal.querySelector('#adm-list');
+        if (listEl) listEl.innerHTML = this._renderAdminRowsHTML();
       } else if (btn.dataset.admPreview) {
         const pid = btn.dataset.admPreview;
         this.openAdmin(false);
@@ -626,10 +656,8 @@ export class UI {
     modal.addEventListener('input', (e) => {
       if (e.target.id === 'adm-search') {
         this.adminSearch = e.target.value;
-        const pos = e.target.selectionStart;
-        this._renderAdmin();
-        const nextEl = modal.querySelector('#adm-search');
-        if (nextEl) { nextEl.focus(); nextEl.setSelectionRange(pos, pos); }
+        const listEl = modal.querySelector('#adm-list');
+        if (listEl) listEl.innerHTML = this._renderAdminRowsHTML();
       }
     });
 

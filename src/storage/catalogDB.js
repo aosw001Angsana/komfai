@@ -4,6 +4,16 @@ const DB_NAME = 'luxedelier_showroom_db_v1';
 const DB_VERSION = 1;
 const STORE_PRODUCTS = 'products';
 const STORE_MODELS = 'models';
+const DELETED_KEY = 'luxedelier_deleted_ids_v1';
+
+function loadDeletedSet() {
+  try { return new Set(JSON.parse(localStorage.getItem(DELETED_KEY) || '[]')); }
+  catch { return new Set(); }
+}
+
+function saveDeletedSet(set) {
+  try { localStorage.setItem(DELETED_KEY, JSON.stringify([...set])); } catch { /* ignore */ }
+}
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -58,28 +68,58 @@ export class CatalogDB {
   constructor() {
     this.db = null;
     this.products = [];
+    this.deletedIds = loadDeletedSet();
   }
 
   async init() {
+    const seed = createDefaultProducts();
+
     try {
       this.db = await openDB();
     } catch (err) {
       console.warn('IndexedDB unavailable, using in-memory catalog:', err);
-      this.products = createDefaultProducts();
+      this.products = seed;
       return this.products;
     }
 
     const tx = this.db.transaction(STORE_PRODUCTS, 'readonly');
     let existing = await reqPromise(tx.objectStore(STORE_PRODUCTS).getAll());
 
-    if (!existing || existing.length === 0) {
-      const seed = createDefaultProducts();
+    // Smart-merge full 541-product seed into IndexedDB without touching user uploads or custom items!
+    const byId = new Map(existing.map((p) => [p.id, p]));
+    const byUrl = new Map(existing.filter((p) => p.url).map((p) => [p.url, p]));
+    const toPut = [];
+    const toDelete = [];
+
+    for (const item of seed) {
+      if (this.deletedIds.has(item.id)) continue;
+      if (byId.has(item.id)) continue;
+
+      // Avoid duplicates if v1 stored the same product URL under an older slug ID
+      const prevByUrl = byUrl.get(item.url);
+      if (prevByUrl && prevByUrl.category === item.category) {
+        if (!prevByUrl.modelMeta) {
+          toDelete.push(prevByUrl.id);
+          byId.delete(prevByUrl.id);
+          byId.set(item.id, item);
+          toPut.push(item);
+        }
+        continue;
+      }
+
+      byId.set(item.id, item);
+      toPut.push(item);
+    }
+
+    if (toPut.length || toDelete.length) {
       const wtx = this.db.transaction(STORE_PRODUCTS, 'readwrite');
       const st = wtx.objectStore(STORE_PRODUCTS);
-      seed.forEach((p) => st.put(p));
+      toDelete.forEach((id) => st.delete(id));
+      toPut.forEach((p) => st.put(p));
       await txPromise(wtx);
-      existing = seed;
     }
+
+    existing = [...byId.values()];
 
     // Optional static catalog override (public/catalog.json) for published GitHub Pages 3D models
     try {
@@ -96,9 +136,9 @@ export class CatalogDB {
           existing = [...map.values()];
         }
       }
-    } catch { /* no static catalog.json — completely optional */ }
+    } catch { /* no static catalog.json — optional */ }
 
-    existing.sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    existing.sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
     this.products = existing;
     return this.products;
   }
@@ -108,6 +148,7 @@ export class CatalogDB {
   }
 
   getByCategory(catId) {
+    if (catId === 'all') return this.products;
     return this.products.filter((p) => p.category === catId);
   }
 
@@ -116,10 +157,13 @@ export class CatalogDB {
   }
 
   countUploaded(catId = null) {
-    return this.products.filter((p) => (!catId || p.category === catId) && (p.modelMeta || p.staticModelUrl)).length;
+    return this.products.filter((p) => (!catId || catId === 'all' || p.category === catId) && (p.modelMeta || p.staticModelUrl)).length;
   }
 
   async upsertProduct(prod) {
+    this.deletedIds.delete(prod.id);
+    saveDeletedSet(this.deletedIds);
+
     const idx = this.products.findIndex((p) => p.id === prod.id);
     if (idx >= 0) this.products[idx] = prod;
     else this.products.unshift(prod);
@@ -133,6 +177,8 @@ export class CatalogDB {
   }
 
   async deleteProduct(productId) {
+    this.deletedIds.add(productId);
+    saveDeletedSet(this.deletedIds);
     this.products = this.products.filter((p) => p.id !== productId);
     if (this.db) {
       const tx = this.db.transaction([STORE_PRODUCTS, STORE_MODELS], 'readwrite');
@@ -232,11 +278,10 @@ export class CatalogDB {
       });
       await txPromise(tx);
     }
-    // Reload merged list
     if (this.db) {
       const rtx = this.db.transaction(STORE_PRODUCTS, 'readonly');
       this.products = await reqPromise(rtx.objectStore(STORE_PRODUCTS).getAll());
-      this.products.sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+      this.products.sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
     } else {
       this.products = prods;
     }
@@ -244,6 +289,8 @@ export class CatalogDB {
   }
 
   async resetCatalog() {
+    this.deletedIds.clear();
+    saveDeletedSet(this.deletedIds);
     const seed = createDefaultProducts();
     if (this.db) {
       const tx = this.db.transaction([STORE_PRODUCTS, STORE_MODELS], 'readwrite');
