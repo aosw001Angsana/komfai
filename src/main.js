@@ -114,6 +114,7 @@ async function boot() {
   const parsedModelCache = new Map();
   let activeFixture = null;
   let activeMount = 'ceiling';
+  let activeBaseDims = { wCm: 140, dCm: 140, hCm: 150, spanCm: 140 };
   let ui = null;
 
   function resolveProduct(pid = state.productId) {
@@ -151,7 +152,18 @@ async function boot() {
     while (fixtureHolder.children.length) fixtureHolder.remove(fixtureHolder.children[0]);
     activeFixture = obj;
     activeMount = mount || 'ceiling';
+    // Measure true unscaled 3D bounding box (meters -> cm) for exact centimeter sizing!
+    fixtureHolder.scale.setScalar(1);
+    fixtureHolder.rotation.set(0, 0, 0);
+    fixtureHolder.position.set(0, 0, 0);
     fixtureHolder.add(obj.group);
+    fixtureHolder.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj.group);
+    const sz = box.getSize(new THREE.Vector3());
+    const wCm = Math.max(1, sz.x * 100);
+    const dCm = Math.max(1, sz.z * 100);
+    const hCm = Math.max(1, sz.y * 100);
+    activeBaseDims = { wCm, dCm, hCm, spanCm: Math.max(wCm, dCm, 5) };
     placeFixture();
     applyAllLamps();
   }
@@ -457,6 +469,16 @@ async function boot() {
   // Build Storefront + Admin Back-Office UI
   ui = new UI(document.getElementById('ui'), state, {
     getCatalogDB: () => catalogDB,
+    getFixtureMetrics: () => {
+      const sc = state.fixture.scale;
+      const spanCm = Math.max(1, Math.round(activeBaseDims.spanCm * sc));
+      const hCm = Math.max(1, Math.round(activeBaseDims.hCm * sc));
+      const heightOffsetCm = Math.round(state.fixture.heightOffset * 100);
+      fixtureHolder.updateMatrixWorld(true);
+      const wb = new THREE.Box3().setFromObject(fixtureHolder);
+      const floorClearanceCm = Number.isFinite(wb.min.y) ? Math.max(0, Math.round(wb.min.y * 100)) : 0;
+      return { baseSpanCm: activeBaseDims.spanCm, spanCm, hCm, heightOffsetCm, floorClearanceCm };
+    },
     onRoomChange: async (roomId) => {
       rooms.setRoom(roomId);
       state.fixture.offsetX = 0;

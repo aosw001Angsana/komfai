@@ -276,6 +276,9 @@ export class UI {
       const catInfo = LUXE_CATEGORIES.find((c) => c.id === s.category) || LUXE_CATEGORIES[0];
       const f = s.fixture;
       const m = s.materials;
+      const met = this.act.getFixtureMetrics();
+      const clampedSpan = Math.max(20, Math.min(350, met.spanCm));
+      const clampedHOff = Math.max(-300, Math.min(150, met.heightOffsetCm));
 
       body.innerHTML = `
         <div class="sec">
@@ -307,15 +310,26 @@ export class UI {
 
         <div class="divider"></div>
 
-        <label class="sec">
-          <span class="sec-row"><span class="sec-label">${t('fix_scale')}</span><output id="out-scale">${Math.round(f.scale * 100)}%</output></span>
-          <input id="sl-scale" type="range" min="0.35" max="2.40" step="0.05" value="${f.scale}">
-        </label>
+        <div class="sec">
+          <span class="sec-row">
+            <span class="sec-label">${t('fix_scale')} (${t('unit_cm')})</span>
+            <span class="cm-edit"><input class="cm-input" id="num-size-cm" type="number" min="20" max="350" step="1" value="${clampedSpan}"><span>${t('unit_cm')}</span></span>
+          </span>
+          <input id="sl-scale" type="range" min="20" max="350" step="1" value="${clampedSpan}">
+        </div>
 
-        <label class="sec">
-          <span class="sec-row"><span class="sec-label">${t('fix_height')}</span><output id="out-height">${f.heightOffset >= 0 ? '+' : ''}${f.heightOffset.toFixed(2)} m</output></span>
-          <input id="sl-height" type="range" min="-2.50" max="1.20" step="0.05" value="${f.heightOffset}">
-        </label>
+        <div class="sec">
+          <span class="sec-row">
+            <span class="sec-label">${t('fix_height')} (${t('unit_cm')})</span>
+            <span class="cm-edit"><input class="cm-input" id="num-height-cm" type="number" min="-300" max="150" step="1" value="${clampedHOff}"><span>${t('unit_cm')}</span></span>
+          </span>
+          <input id="sl-height" type="range" min="-300" max="150" step="1" value="${clampedHOff}">
+        </div>
+
+        <div class="dim-meta" id="out-dim-meta">
+          <span>${t('dim_height')} ${met.hCm} ${t('unit_cm')}</span>
+          <span>${t('dim_floor')} ${met.floorClearanceCm} ${t('unit_cm')}</span>
+        </div>
 
         <label class="sec">
           <span class="sec-row"><span class="sec-label">${t('fix_rotate')}</span><output id="out-rot">${Math.round(f.rotDeg)}°</output></span>
@@ -598,16 +612,17 @@ export class UI {
         el.parentElement.style.setProperty('--c', el.value);
         if (k === 'metal') this.state.materials.metalPreset = '';
         this.act.onMaterialChange();
-      } else if (el.id === 'sl-scale') {
-        this.state.fixture.scale = +el.value;
-        const out = body.querySelector('#out-scale');
-        if (out) out.textContent = `${Math.round(this.state.fixture.scale * 100)}%`;
+      } else if (el.id === 'sl-scale' || el.id === 'num-size-cm') {
+        const cm = Math.max(20, Math.min(350, Number(el.value) || 20));
+        const met = this.act.getFixtureMetrics();
+        this.state.fixture.scale = cm / Math.max(met.baseSpanCm, 1);
         this.act.onFixtureTransform();
-      } else if (el.id === 'sl-height') {
-        this.state.fixture.heightOffset = +el.value;
-        const out = body.querySelector('#out-height');
-        if (out) out.textContent = `${this.state.fixture.heightOffset >= 0 ? '+' : ''}${this.state.fixture.heightOffset.toFixed(2)} m`;
+        this.syncFixtureSliders(el.id);
+      } else if (el.id === 'sl-height' || el.id === 'num-height-cm') {
+        const cm = Math.max(-300, Math.min(150, Number(el.value) || 0));
+        this.state.fixture.heightOffset = cm / 100;
         this.act.onFixtureTransform();
+        this.syncFixtureSliders(el.id);
       } else if (el.id === 'sl-rot') {
         this.state.fixture.rotDeg = +el.value;
         const out = body.querySelector('#out-rot');
@@ -960,14 +975,26 @@ export class UI {
     if (out) out.textContent = `${Math.round(fov)}°`;
   }
 
-  syncFixtureSliders() {
+  syncFixtureSliders(skipId = null) {
     const f = this.state.fixture;
     const body = this.root.querySelector('#panel-body');
     if (!body) return;
-    const s = body.querySelector('#sl-scale'), h = body.querySelector('#sl-height'), rt = body.querySelector('#sl-rot');
-    if (s) { s.value = String(f.scale); body.querySelector('#out-scale').textContent = `${Math.round(f.scale * 100)}%`; }
-    if (h) { h.value = String(f.heightOffset); body.querySelector('#out-height').textContent = `${f.heightOffset >= 0 ? '+' : ''}${f.heightOffset.toFixed(2)} m`; }
+    const met = this.act.getFixtureMetrics();
+    const clampedSpan = Math.max(20, Math.min(350, met.spanCm));
+    const clampedHOff = Math.max(-300, Math.min(150, met.heightOffsetCm));
+
+    const s = body.querySelector('#sl-scale'), sNum = body.querySelector('#num-size-cm');
+    const h = body.querySelector('#sl-height'), hNum = body.querySelector('#num-height-cm');
+    const rt = body.querySelector('#sl-rot'), meta = body.querySelector('#out-dim-meta');
+
+    if (s && skipId !== 'sl-scale') s.value = String(clampedSpan);
+    if (sNum && skipId !== 'num-size-cm') sNum.value = String(clampedSpan);
+    if (h && skipId !== 'sl-height') h.value = String(clampedHOff);
+    if (hNum && skipId !== 'num-height-cm') hNum.value = String(clampedHOff);
     if (rt) { rt.value = String(Math.round(f.rotDeg)); body.querySelector('#out-rot').textContent = `${Math.round(f.rotDeg)}°`; }
+    if (meta) {
+      meta.innerHTML = `<span>${t('dim_height')} ${met.hCm} ${t('unit_cm')}</span><span>${t('dim_floor')} ${met.floorClearanceCm} ${t('unit_cm')}</span>`;
+    }
   }
 
   setMode(mode) {
