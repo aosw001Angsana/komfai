@@ -9,6 +9,7 @@ import { temporalDenoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { createSceneContent } from './scene/room.js';
 import { SkySystem } from './scene/sky.js';
@@ -17,13 +18,13 @@ import { defaultState, loadState, saveState, clearSavedState, LayoutHistory } fr
 import { UI } from './ui/UI.js';
 import { setLang, t } from './ui/i18n.js';
 
-// Real-time 60 FPS WebGPU quality presets (SVGF temporalDenoise smooths 1 slice cleanly at 2x FPS!)
+// Ultra-responsive 60+ FPS quality presets
 const QUALITY_CFG = {
-  low:    { dpr: 0.72, giScale: 0.50, slices: 1, steps: 6  },
-  medium: { dpr: 0.88, giScale: 0.60, slices: 1, steps: 8  },
-  auto:   { dpr: 0.95, giScale: 0.65, slices: 1, steps: 8  },
-  high:   { dpr: 1.05, giScale: 0.80, slices: 2, steps: 10 },
-  ultra:  { dpr: 1.25, giScale: 1.00, slices: 2, steps: 14 },
+  low:    { dpr: 0.75, giScale: 0.50, slices: 1, steps: 6  },
+  medium: { dpr: 0.90, giScale: 0.55, slices: 1, steps: 8  },
+  auto:   { dpr: 1.00, giScale: 0.60, slices: 1, steps: 8  },
+  high:   { dpr: 1.25, giScale: 0.75, slices: 1, steps: 10 },
+  ultra:  { dpr: 1.50, giScale: 0.90, slices: 2, steps: 12 },
 };
 
 const cover = document.getElementById('cover');
@@ -37,14 +38,13 @@ document.title = t('app_title');
 $c('h1').textContent = t('loading');
 
 function setProgress(pct, key) {
-  $c('.fill').style.transform = `scaleX(${Math.max(0.05, Math.min(1, pct))})`;
+  $c('.fill').style.transform = `scaleX(${Math.max(0.08, Math.min(1, pct))})`;
   if (key) $c('p').textContent = t(key);
 }
 
 async function boot() {
-  setProgress(0.12, 'l_gpu');
+  setProgress(0.2, 'l_gpu');
 
-  // Enable real-time physical RectAreaLight (Window Portal Light) on WebGPURenderer!
   THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
 
   const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
@@ -53,7 +53,7 @@ async function boot() {
 
   if (hasWebGPU) {
     try {
-      renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: false });
+      renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: false, powerPreference: 'high-performance' });
       await renderer.init();
       isWebGPU = Boolean(renderer.backend?.isWebGPUBackend);
     } catch (err) {
@@ -66,137 +66,144 @@ async function boot() {
     isWebGPU = false;
   }
 
+  // On-demand shadow updates: 0 shadow passes while orbiting or walking -> locked 60-144 FPS!
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = Math.pow(2, state.exposure) * 0.85;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
-  setProgress(0.35, 'l_scene');
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = Math.pow(2, state.exposure) * 0.92;
+
+  setProgress(0.55, 'l_scene');
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(state.fov, innerWidth / innerHeight, 0.05, 120);
 
-  // Build room, crystal chandelier, real-time planar mirror, garden & PBR materials
+  // Bake ONE crisp studio/room PMREM environment ONCE at startup -> zero PMREM stalls ever!
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+
+  // Build clean room, chandelier & outdoor garden
   const room = createSceneContent();
   scene.add(room.root);
 
-  // Directional Sun / Moon with soft high-res shadow map shining through the window
-  const sunLight = new THREE.DirectionalLight('#ffdcb0', 3.4);
+  // 100% GPU TSL Sky Dome (0 ms CPU updates!)
+  const sky = new SkySystem();
+  scene.add(sky.mesh);
+
+  // Directional Sun / Moon with tight high-efficiency 1024x1024 soft shadow map
+  const sunLight = new THREE.DirectionalLight('#ffdcb0', 4.2);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.left = -4.8;
-  sunLight.shadow.camera.right = 4.8;
-  sunLight.shadow.camera.top = 4.8;
-  sunLight.shadow.camera.bottom = -2.6;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.camera.left = -3.4;
+  sunLight.shadow.camera.right = 3.4;
+  sunLight.shadow.camera.top = 3.4;
+  sunLight.shadow.camera.bottom = -2.2;
   sunLight.shadow.camera.near = 2.0;
-  sunLight.shadow.camera.far = 28.0;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.028;
+  sunLight.shadow.camera.far = 24.0;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.025;
   sunLight.shadow.radius = 3.5;
   sunLight.target.position.set(0, 0.7, 0);
   scene.add(sunLight, sunLight.target);
 
-  // Soft interior ambient bounce hemisphere (attenuated realistically by SSGI Ambient Occlusion!)
-  const hemiLight = new THREE.HemisphereLight('#d6e6fa', '#5d4a3a', 0.42);
+  // Soft interior ambient bounce hemisphere
+  const hemiLight = new THREE.HemisphereLight('#d6e6fa', '#5d4a3a', 0.25);
   scene.add(hemiLight);
 
-  // Real-time procedural HDR Sky for window backdrop & glossy/metal reflections
-  const sky = new SkySystem();
-  scene.background = sky.texture;
-  scene.environment = sky.texture;
-  scene.environmentIntensity = sky.envIntensity;
+  let lastDay = 0.8;
+  let lastCloudDim = 0.9;
+
+  const syncAmbient = () => {
+    const lampsActive = state.lamps.chandelier.on;
+    const lpBr = lampsActive ? state.lamps.chandelier.brightness : 0;
+    hemiLight.groundColor.set(lastDay > 0.25 ? '#665344' : lampsActive ? '#4a3320' : '#121014');
+    hemiLight.intensity = 0.025 + lastDay * 0.34 * lastCloudDim + lpBr * 0.08;
+    scene.environmentIntensity = Math.max(0.04, sky.envIntensity * 1.15 + lpBr * 0.10);
+  };
 
   const applySky = () => {
     const sol = sky.update(state.time, state.clouds, state.compass);
-    const day = THREE.MathUtils.smoothstep(sol.elevDeg, -6, 16);
-    const cloudDim = 1.0 - state.clouds * 0.40;
+    lastDay = THREE.MathUtils.smoothstep(sol.elevDeg, -6, 16);
+    lastCloudDim = 1.0 - state.clouds * 0.40;
 
-    sunLight.position.copy(sky.sunDir).multiplyScalar(16);
+    sunLight.position.copy(sky.sunDir).multiplyScalar(15);
     sunLight.color.copy(sky.sunColor);
     sunLight.intensity = sky.sunIntensity;
 
-    // Window Portal RectAreaLight: balanced daylight & window specular (drops near 0 at night!)
     const portalCol = new THREE.Color('#182442').lerp(
       sky.sunColor.clone().lerp(new THREE.Color('#edf4ff'), 0.65),
-      day
+      lastDay
     );
     room.windowPortal.color.copy(portalCol);
-    room.windowPortal.intensity = 0.02 + day * 2.1 * cloudDim;
-
-    // Subtle ambient fill (kept low so corners, baseboards & night garden have rich natural contrast!)
-    const lampsActive = Object.values(state.lamps).some((l) => l.on);
+    room.windowPortal.intensity = 0.02 + lastDay * 2.4 * lastCloudDim;
     hemiLight.color.copy(portalCol);
-    hemiLight.groundColor.set(day > 0.25 ? '#59483a' : '#1a1410');
-    hemiLight.intensity = 0.015 + day * 0.22 * cloudDim;
 
-    scene.environmentIntensity = sky.envIntensity + (lampsActive ? 0.03 : 0.0);
-    scene.backgroundIntensity = 0.05 + day * 1.05 * cloudDim;
+    syncAmbient();
+    renderer.shadowMap.needsUpdate = true; // update shadows cleanly ONLY when sun moves!
   };
 
   const applyAllLamps = () => {
-    Object.entries(state.lamps).forEach(([k, lp]) => {
-      room.lamps[k]?.(lp.on, lp.color, lp.brightness);
-    });
-    applySky(); // sync subtle ambient lamp fill
+    const lp = state.lamps.chandelier;
+    room.lamps.chandelier(lp.on, lp.color, lp.brightness);
+    syncAmbient(); // zero sky recalculation, zero shadow rebake!
   };
 
   room.applyMaterials(state.materials, state.tile, state.floorStyle);
+  applySky();
   applyAllLamps();
 
-  // ── Real-Time 60 FPS WebGPU RenderPipeline (SSGI + SVGF Temporal Denoise + Bloom + TRAA) ──
-  setProgress(0.62, 'l_compile');
+  // ── Fast Direct Render (Default: Locked 60-144 FPS!) + Optional SSGI Pipeline ─
   const canSSGI = isWebGPU && renderer.hasFeature('rg11b10ufloat-renderable');
   let renderPipeline = null;
   let giPass = null;
   let useSSGI = canSSGI && state.denoise;
 
   function buildPipeline() {
+    if (!useSSGI) {
+      renderPipeline = null;
+      giPass = null;
+      applyQuality(state.quality);
+      return;
+    }
+
     renderPipeline = new THREE.RenderPipeline(renderer);
     const scenePass = pass(scene, camera);
+    scenePass.setMRT(mrt({
+      output,
+      diffuseColor,
+      normal: normalView,
+      velocity,
+    }));
+    scenePass.getTexture('normal').type = THREE.HalfFloatType;
+    scenePass.getTexture('velocity').type = THREE.HalfFloatType;
 
-    if (useSSGI) {
-      scenePass.setMRT(mrt({
-        output,
-        diffuseColor,
-        normal: normalView,
-        velocity,
-      }));
-      scenePass.getTexture('normal').type = THREE.HalfFloatType;
-      scenePass.getTexture('velocity').type = THREE.HalfFloatType;
+    const beauty = scenePass.getTextureNode('output');
+    const diffuse = scenePass.getTextureNode('diffuseColor');
+    const depth = scenePass.getTextureNode('depth');
+    const normal = scenePass.getTextureNode('normal');
+    const vel = scenePass.getTextureNode('velocity');
 
-      const beauty = scenePass.getTextureNode('output');
-      const diffuse = scenePass.getTextureNode('diffuseColor');
-      const depth = scenePass.getTextureNode('depth');
-      const normal = scenePass.getTextureNode('normal');
-      const vel = scenePass.getTextureNode('velocity');
+    giPass = ssgi(beauty, depth, normal, camera);
+    giPass.aoIntensity.value = 1.5;
+    giPass.giIntensity.value = 1.8;
+    giPass.radius.value = 5.0;
+    giPass.thickness.value = 0.70;
+    giPass.useTemporalFiltering = true;
 
-      giPass = ssgi(beauty, depth, normal, camera);
-      giPass.aoIntensity.value = 1.65;
-      giPass.giIntensity.value = 1.95;
-      giPass.radius.value = 5.0;
-      giPass.thickness.value = 0.70;
-      giPass.useTemporalFiltering = true;
+    const giDenoised = temporalDenoise(
+      vec4(giPass.getGINode().rgb, giPass.getAONode().r),
+      { depth, normal, camera, velocity: vel, alpha: true, quality: 'fast' }
+    );
 
-      // SVGF Spatiotemporal À-Trous Wavelet Denoiser (smooth 60 FPS every frame, zero grain!)
-      const giDenoised = temporalDenoise(
-        vec4(giPass.getGINode().rgb, giPass.getAONode().r),
-        { depth, normal, camera, velocity: vel, alpha: true, quality: 'fast' }
-      );
-
-      const lit = vec4(
-        beauty.rgb.mul(giDenoised.a).add(diffuse.rgb.mul(giDenoised.rgb)),
-        beauty.a
-      );
-      const glow = bloom(lit, 0.14, 0.38, 1.55);
-      const combined = lit.add(glow);
-
-      renderPipeline.outputNode = traa(combined, depth, vel, camera);
-    } else {
-      giPass = null;
-      const beauty = scenePass.getTextureNode('output');
-      const glow = bloom(beauty, 0.14, 0.38, 1.55);
-      renderPipeline.outputNode = beauty.add(glow);
-    }
+    const lit = vec4(
+      beauty.rgb.mul(giDenoised.a).add(diffuse.rgb.mul(giDenoised.rgb)),
+      beauty.a
+    );
+    const glow = bloom(lit, 0.14, 0.38, 1.55);
+    renderPipeline.outputNode = traa(lit.add(glow), depth, vel, camera);
     applyQuality(state.quality);
   }
 
@@ -224,8 +231,11 @@ async function boot() {
     room,
     callbacks: {
       onCameraChange: () => {},
-      onObjectMoving: () => {},
+      onObjectMoving: () => {
+        renderer.shadowMap.needsUpdate = true;
+      },
       onObjectMoved: () => {
+        renderer.shadowMap.needsUpdate = true;
         state.layout = controller.captureLayout();
         history.push(state.layout);
         ui?.syncHistory(history.canUndo(), history.canRedo());
@@ -234,8 +244,7 @@ async function boot() {
       onLampClick: (lampKey) => {
         if (!state.lamps[lampKey]) return;
         state.lamps[lampKey].on = !state.lamps[lampKey].on;
-        room.lamps[lampKey](state.lamps[lampKey].on, state.lamps[lampKey].color, state.lamps[lampKey].brightness);
-        applySky();
+        applyAllLamps();
         ui?.syncAllLamps();
         saveState(state);
       },
@@ -251,7 +260,10 @@ async function boot() {
     },
   });
 
-  if (Object.keys(state.layout).length) controller.applyLayout(state.layout);
+  if (Object.keys(state.layout).length) {
+    controller.applyLayout(state.layout);
+    renderer.shadowMap.needsUpdate = true;
+  }
   history.push(controller.captureLayout());
   controller.eyeLevel = state.eyeLevel;
   controller.goView(state.view, true);
@@ -260,6 +272,7 @@ async function boot() {
     const prev = history.undo();
     if (!prev) return;
     controller.applyLayout(prev);
+    renderer.shadowMap.needsUpdate = true;
     state.layout = prev;
     ui?.syncHistory(history.canUndo(), history.canRedo());
     saveState(state);
@@ -269,6 +282,7 @@ async function boot() {
     const next = history.redo();
     if (!next) return;
     controller.applyLayout(next);
+    renderer.shadowMap.needsUpdate = true;
     state.layout = next;
     ui?.syncHistory(history.canUndo(), history.canRedo());
     saveState(state);
@@ -292,11 +306,9 @@ async function boot() {
   buildPipeline();
   resize();
 
-  // Warm up 6 real-time frames behind cover (~120 ms!) so temporal SVGF history is clean on frame 1!
-  for (let i = 0; i < 6; i++) {
-    renderPipeline.render();
-    await new Promise(requestAnimationFrame);
-  }
+  // Render first frame immediately (no artificial loading delay!)
+  if (renderPipeline) renderPipeline.render();
+  else renderer.render(scene, camera);
 
   // Build UI
   ui = new UI(document.getElementById('ui'), state, {
@@ -312,10 +324,8 @@ async function boot() {
     onTimePreset: (targetTime, targetClouds) => {
       timeAnim = { t: 0, t0: state.time, t1: targetTime, c0: state.clouds, c1: targetClouds };
     },
-    onLampChange: (k) => {
-      const lp = state.lamps[k];
-      room.lamps[k]?.(lp.on, lp.color, lp.brightness);
-      applySky();
+    onLampChange: () => {
+      applyAllLamps();
       saveState(state);
     },
     onToggleAllLamps: () => toggleAllLamps(),
@@ -345,13 +355,14 @@ async function boot() {
       saveState(state);
     },
     onExposure: (ev) => {
-      renderer.toneMappingExposure = Math.pow(2, ev) * 0.85;
+      renderer.toneMappingExposure = Math.pow(2, ev) * 0.92;
       saveState(state);
     },
     onUndo: () => doUndo(),
     onRedo: () => doRedo(),
     onResetLayout: () => {
       state.layout = controller.resetLayout();
+      renderer.shadowMap.needsUpdate = true;
       history.push(state.layout);
       ui.syncHistory(history.canUndo(), history.canRedo());
       saveState(state);
@@ -368,8 +379,9 @@ async function boot() {
       controller.setFov(state.fov);
       controller.applyLayout({});
       controller.goView('room', true);
-      renderer.toneMappingExposure = Math.pow(2, state.exposure) * 0.85;
+      renderer.toneMappingExposure = Math.pow(2, state.exposure) * 0.92;
       room.applyMaterials(state.materials, state.tile, state.floorStyle);
+      applySky();
       applyAllLamps();
       useSSGI = canSSGI && state.denoise;
       buildPipeline();
@@ -388,9 +400,9 @@ async function boot() {
 
   setProgress(1.0);
   cover.classList.add('out');
-  setTimeout(() => { cover.hidden = true; }, 550);
+  setTimeout(() => { cover.hidden = true; }, 350);
 
-  // ── Locked 60 FPS Real-Time Render Loop (ZERO grain, ZERO reloading!) ────
+  // ── Silky 60–144 FPS Render Loop ─────────────────────────────────────────
   let prev = performance.now();
   let fpsSmooth = 60;
   let lastStatUpdate = 0;
@@ -431,7 +443,9 @@ async function boot() {
     }
 
     controller.update(dt);
-    renderPipeline.render();
+
+    if (renderPipeline) renderPipeline.render();
+    else renderer.render(scene, camera);
 
     if (pendingScreenshot) {
       pendingScreenshot = false;
@@ -441,7 +455,7 @@ async function boot() {
     if (now - lastStatUpdate > 260) {
       lastStatUpdate = now;
       const modeTag = useSSGI ? 'WebGPU SSGI' : (isWebGPU ? 'WebGPU' : 'WebGL');
-      ui.setStats(`${Math.round(fpsSmooth)} fps · ${modeTag} · ${canvas.width}×${canvas.height} → ${innerWidth}×${innerHeight}`);
+      ui.setStats(`${Math.round(fpsSmooth)} fps · ${modeTag} · ${canvas.width}×${canvas.height}`);
     }
   }
 

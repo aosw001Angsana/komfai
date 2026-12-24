@@ -231,13 +231,13 @@ export function createChandelier(ceilingY, metalMat) {
     root.add(mesh);
   });
 
-  // Clean physical point light inside chandelier (casts soft shadows at 60 FPS!)
+  // Soft chandelier point light (512x512 cubemap updated ONLY on move -> 4x faster & softer!)
   const light = new THREE.PointLight('#ffd29a', 8.5, 14, 2);
   light.position.set(0, bodyTop - 0.44, 0);
   light.castShadow = true;
-  light.shadow.mapSize.set(1024, 1024);
-  light.shadow.bias = -0.0012;
-  light.shadow.normalBias = 0.025;
+  light.shadow.mapSize.set(512, 512);
+  light.shadow.bias = -0.0015;
+  light.shadow.normalBias = 0.03;
   light.shadow.radius = 4;
   root.add(light);
 

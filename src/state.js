@@ -1,6 +1,6 @@
 import { DEFAULT_MATERIALS } from './scene/palette.js';
 
-const STORAGE_KEY = 'komfai-chandelier-only-v3';
+const STORAGE_KEY = 'komfai-chandelier-only-v4';
 
 export function defaultState() {
   return {
@@ -8,7 +8,7 @@ export function defaultState() {
     tab: 'walls',
     mode: 'look', // 'look' | 'move'
     quality: 'auto', // 'auto' | 'low' | 'medium' | 'high' | 'ultra'
-    denoise: true, // Intel OIDN WebGPU AI Denoiser
+    denoise: false, // Optional heavy SSGI (off by default for locked 60-144 FPS!)
     showStats: true,
     compass: 115, // 90..270 degrees (window orientation)
     exposure: 0.05, // -2..+2 EV
