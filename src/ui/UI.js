@@ -1,6 +1,7 @@
-import { TILE_SWATCHES, METALS, LAMP_PRESETS, THING_GROUPS } from '../scene/palette.js';
+import { TILE_SWATCHES, METALS, LAMP_PRESETS } from '../scene/palette.js';
+import { LUXE_CATEGORIES } from '../scene/fixtures.js';
+import { SUPPORTED_EXTENSIONS } from '../scene/uploader.js';
 import { TIME_PRESETS } from '../scene/sky.js';
-import { VIEWPOINTS } from '../controls/Controller.js';
 import { t, setLang, compassLabel } from './i18n.js';
 
 const ICON = {
@@ -11,6 +12,7 @@ const ICON = {
   gear: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
   play: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>`,
   pause: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
+  up: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
 };
 
 export function fmtTime(hours) {
@@ -25,8 +27,7 @@ export class UI {
     this.root = root;
     this.state = state;
     this.act = actions;
-    this.openThing = null;
-    this.openPopover = null; // 'view' | 'settings' | null
+    this.openPopover = null;
     this.openLamp = null;
     this.resetArmed = false;
     this.resetTimer = null;
@@ -34,25 +35,32 @@ export class UI {
 
     setLang(state.lang);
     this.render();
+    this._bindGlobalDrop();
   }
 
   render() {
     const s = this.state;
+    const views = ['room', 'chandelier', 'balcony', 'window'];
     this.root.innerHTML = `
+      <div class="drop-overlay">${t('upload_btn')} (${SUPPORTED_EXTENSIONS.join(' ')})</div>
       <div id="stats" class="stats ui-fade" ${s.showStats ? '' : 'hidden'}></div>
 
-      <!-- Left Panel -->
-      <aside class="left-panel glass ui-fade" aria-label="${t('tab_walls')}">
+      <!-- Left Showroom Panel: Products (8 Luxe Delier Categories + 3D Upload) | Room & Finishes -->
+      <aside class="left-panel glass ui-fade" aria-label="${t('tab_products')}">
         <div class="tabs" role="tablist">
-          <button class="tab ${s.tab === 'walls' ? 'active' : ''}" data-tab="walls" role="tab">${t('tab_walls')}</button>
-          <button class="tab ${s.tab === 'things' ? 'active' : ''}" data-tab="things" role="tab">${t('tab_things')}</button>
+          <button class="tab ${s.tab === 'products' ? 'active' : ''}" data-tab="products" role="tab">${t('tab_products')}</button>
+          <button class="tab ${s.tab === 'room' ? 'active' : ''}" data-tab="room" role="tab">${t('tab_room')}</button>
         </div>
         <div class="panel-body" id="panel-body"></div>
       </aside>
 
-      <!-- Top Center Mode Bar -->
+      <!-- Top Center: 2-Room Switcher + Look/Move Mode -->
       <div class="top-center ui-fade">
         <div class="mode-bar">
+          <div class="mode-pill glass" role="group" aria-label="${t('room_select')}">
+            <button class="mode-btn ${s.room === 'staircase' ? 'active' : ''}" data-room="staircase">${t('rm_staircase')}</button>
+            <button class="mode-btn ${s.room === 'living' ? 'active' : ''}" data-room="living">${t('rm_living')}</button>
+          </div>
           <div class="mode-pill glass">
             <button class="mode-btn ${s.mode === 'look' ? 'active' : ''}" data-mode="look">${ICON.eye}<span>${t('mode_look')}</span></button>
             <button class="mode-btn ${s.mode === 'move' ? 'active' : ''}" data-mode="move">${ICON.move}<span>${t('mode_move')}</span></button>
@@ -78,18 +86,18 @@ export class UI {
       <!-- Viewpoint Popover -->
       <div class="popover" id="pop-view" role="dialog" aria-label="${t('viewpoint')}">
         <div class="view-grid">
-          ${Object.keys(VIEWPOINTS).map((k) =>
+          ${views.map((k) =>
             `<button class="chip ${s.view === k ? 'active' : ''}" data-view="${k}">${t('v_' + k)}</button>`
           ).join('')}
         </div>
         <div class="divider"></div>
         <label class="sec">
           <span class="sec-row"><span class="sec-label">${t('eye_level')}</span><output id="out-eye">${s.eyeLevel.toFixed(2)} m</output></span>
-          <input id="sl-eye" type="range" min="1.00" max="1.95" step="0.01" value="${s.eyeLevel}">
+          <input id="sl-eye" type="range" min="1.00" max="2.20" step="0.02" value="${s.eyeLevel}">
         </label>
         <label class="sec">
           <span class="sec-row"><span class="sec-label">${t('fov')}</span><output id="out-fov">${Math.round(s.fov)}°</output></span>
-          <input id="sl-fov" type="range" min="28" max="82" step="1" value="${s.fov}">
+          <input id="sl-fov" type="range" min="28" max="84" step="1" value="${s.fov}">
         </label>
       </div>
 
@@ -133,7 +141,7 @@ export class UI {
       <!-- Lamp Colour/Brightness Popover -->
       <div class="lamp-pop" id="pop-lamp"></div>
 
-      <!-- Bottom Dock: Time Presets, Lamps, 24h Time & Clouds -->
+      <!-- Bottom Lighting & 24h Time Dock -->
       <div class="bottom-dock ui-fade">
         <div class="bottom-row" id="row-time-presets">
           ${Object.keys(TIME_PRESETS).map((k) =>
@@ -176,126 +184,161 @@ export class UI {
     this._bind();
   }
 
+  refreshPanel() {
+    this._renderPanelBody();
+  }
+
   _renderPanelBody() {
     const body = this.root.querySelector('#panel-body');
     const s = this.state;
 
-    if (s.tab === 'walls') {
+    if (s.tab === 'products') {
+      const catInfo = LUXE_CATEGORIES.find((c) => c.id === s.category) || LUXE_CATEGORIES[0];
+      const uploads = this.act.getUploads(s.category) || [];
+      const activeUploadId = this.act.getActiveUploadId();
+      const f = s.fixture;
       const m = s.materials;
+
       body.innerHTML = `
         <div class="sec">
-          <div class="swatch-grid">
-            ${TILE_SWATCHES.map(([, hex]) =>
-              `<button class="sq ${m.tile.toLowerCase() === hex ? 'active' : ''}" data-tile-col="${hex}" style="--c:${hex}" aria-label="${hex}"></button>`
-            ).join('')}
-          </div>
-          <div class="sec-row">
-            <span class="sec-label">${t('other_color')}</span>
-            <label class="color-pill" style="--c:${m.tile}"><input type="color" data-mat-input="tile" value="${m.tile}"></label>
-          </div>
-        </div>
-
-        <div class="sec">
-          <span class="sec-label">${t('shape')}</span>
-          <div class="pills-wrap">
-            ${['metro', 'square', 'vertical', 'hexagon', 'herringbone'].map((sh) =>
-              `<button class="chip ${s.tile.shape === sh ? 'active' : ''}" data-tshape="${sh}">${t('sh_' + sh)}</button>`
+          <span class="sec-label">${t('cat_title')}</span>
+          <div class="cat-grid">
+            ${LUXE_CATEGORIES.map((c) =>
+              `<button class="cat-btn ${s.category === c.id ? 'active' : ''}" data-cat="${c.id}">${t('cat_' + c.id)}</button>`
             ).join('')}
           </div>
         </div>
 
         <div class="sec">
-          <span class="sec-label">${t('finish')}</span>
-          <div class="pills-wrap">
-            ${['gloss', 'satin', 'matt'].map((fn) =>
-              `<button class="chip ${s.tile.finish === fn ? 'active' : ''}" data-tfinish="${fn}">${t('fn_' + fn)}</button>`
-            ).join('')}
-          </div>
+          <span class="sec-label">${t('upload_title')}</span>
+          <label class="upload-zone" id="upload-zone">
+            ${ICON.up}
+            <strong>${t('upload_btn')}</strong>
+            <small>${t('upload_hint')}</small>
+            <input id="file-3d" type="file" accept="${SUPPORTED_EXTENSIONS.join(',')}">
+          </label>
         </div>
 
-        <label class="sec">
-          <span class="sec-label">${t('handmade')}</span>
-          <input id="sl-handmade" type="range" min="0" max="1" step="0.01" value="${s.tile.handmade}">
-        </label>
-
         <div class="sec">
-          <span class="sec-label">${t('grout')}</span>
-          <div class="sec-row">
-            <input id="sl-grout" type="range" min="0.0015" max="0.008" step="0.0005" value="${s.tile.grout}">
-            <label class="color-pill" style="--c:${m.grout}"><input type="color" data-mat-input="grout" value="${m.grout}"></label>
+          <span class="sec-label">${t('model_list')}</span>
+          <div class="model-list">
+            <div class="model-row ${!activeUploadId ? 'active' : ''}">
+              <button class="model-pick" data-pick-model="builtin">✦ ${t('model_builtin')} (${t('cat_' + s.category)})</button>
+            </div>
+            ${uploads.map((u) => `
+              <div class="model-row ${activeUploadId === u.id ? 'active' : ''}">
+                <button class="model-pick" data-pick-model="${u.id}" title="${u.name}">📦 ${u.name}</button>
+                <button class="model-del" data-del-model="${u.id}" title="ลบ">×</button>
+              </div>
+            `).join('')}
           </div>
         </div>
 
         <div class="divider"></div>
 
+        <label class="sec">
+          <span class="sec-row"><span class="sec-label">${t('fix_scale')}</span><output id="out-scale">${Math.round(f.scale * 100)}%</output></span>
+          <input id="sl-scale" type="range" min="0.35" max="2.40" step="0.05" value="${f.scale}">
+        </label>
+
+        <label class="sec">
+          <span class="sec-row"><span class="sec-label">${t('fix_height')}</span><output id="out-height">${f.heightOffset >= 0 ? '+' : ''}${f.heightOffset.toFixed(2)} m</output></span>
+          <input id="sl-height" type="range" min="-2.50" max="1.20" step="0.05" value="${f.heightOffset}">
+        </label>
+
+        <label class="sec">
+          <span class="sec-row"><span class="sec-label">${t('fix_rotate')}</span><output id="out-rot">${Math.round(f.rotDeg)}°</output></span>
+          <input id="sl-rot" type="range" min="0" max="360" step="5" value="${f.rotDeg}">
+        </label>
+
+        <div class="sec">
+          <div class="sec-row">
+            <span class="sec-label">${t('fix_metal')}</span>
+            <label class="color-pill" style="--c:${m.metal}"><input type="color" data-mat-input="metal" value="${m.metal}"></label>
+          </div>
+          <div class="pills-wrap">
+            ${Object.keys(METALS).map((mk) =>
+              `<button class="chip ${m.metalPreset === mk ? 'active' : ''}" data-metal="${mk}">${t('mt_' + mk)}</button>`
+            ).join('')}
+          </div>
+        </div>
+
+        <a class="store-link" href="${catInfo.url}" target="_blank" rel="noopener">${t('visit_store')}</a>
+      `;
+    } else {
+      const m = s.materials;
+      body.innerHTML = `
+        <div class="sec">
+          <span class="sec-label">${t('room_select')}</span>
+          <div class="room-cards">
+            <button class="room-card ${s.room === 'staircase' ? 'active' : ''}" data-room-card="staircase">${t('rm_staircase')}</button>
+            <button class="room-card ${s.room === 'living' ? 'active' : ''}" data-room-card="living">${t('rm_living')}</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="sec">
+          <div class="sec-row">
+            <span class="sec-label">${t('wall_color')}</span>
+            <label class="color-pill" style="--c:${m.plaster}"><input type="color" data-mat-input="plaster" value="${m.plaster}"></label>
+          </div>
+          <div class="swatch-grid">
+            ${TILE_SWATCHES.map(([, hex]) =>
+              `<button class="sq ${m.plaster.toLowerCase() === hex ? 'active' : ''}" data-wall-swatch="${hex}" style="--c:${hex}"></button>`
+            ).join('')}
+          </div>
+        </div>
+
         <div class="sec-row">
-          <span class="sec-label">${t('plaster')}</span>
-          <label class="color-pill" style="--c:${m.plaster}"><input type="color" data-mat-input="plaster" value="${m.plaster}"></label>
+          <span class="sec-label">${t('trim_color')}</span>
+          <label class="color-pill" style="--c:${m.frame}"><input type="color" data-mat-input="frame" value="${m.frame}"></label>
         </div>
         <div class="sec-row">
           <span class="sec-label">${t('ceiling')}</span>
           <label class="color-pill" style="--c:${m.ceiling}"><input type="color" data-mat-input="ceiling" value="${m.ceiling}"></label>
         </div>
+
+        <div class="divider"></div>
+
         <div class="sec">
           <div class="sec-row">
             <span class="sec-label">${t('floor')}</span>
             <label class="color-pill" style="--c:${m.floor}"><input type="color" data-mat-input="floor" value="${m.floor}"></label>
           </div>
           <div class="pills-wrap">
+            <button class="chip ${s.floorStyle === 'marble' ? 'active' : ''}" data-fstyle="marble">${t('fl_marble')}</button>
             <button class="chip ${s.floorStyle === 'terrazzo' ? 'active' : ''}" data-fstyle="terrazzo">${t('fl_terrazzo')}</button>
             <button class="chip ${s.floorStyle === 'oak' ? 'active' : ''}" data-fstyle="oak">${t('fl_oak')}</button>
           </div>
         </div>
       `;
-    } else {
-      const m = s.materials;
-      body.innerHTML = THING_GROUPS.map((g) => {
-        const isOpen = this.openThing === g.id;
-        const dots = g.slots.slice(0, 2).map((sl) => `<span class="acc-dot" style="--c:${m[sl.key]}"></span>`).join('');
-        return `
-          <div class="acc-item ${isOpen ? 'open' : ''}" data-thing-acc="${g.id}">
-            <button class="acc-head" data-acc-toggle="${g.id}">
-              <span>${t('th_' + g.id)}</span>
-              <span class="acc-dots">${dots}<span class="acc-chev">▾</span></span>
-            </button>
-            <div class="acc-body">
-              ${g.metal ? `
-                <div class="pills-wrap">
-                  ${Object.keys(METALS).map((mk) =>
-                    `<button class="chip ${m.metalPreset === mk ? 'active' : ''}" data-metal="${mk}">${t('mt_' + mk)}</button>`
-                  ).join('')}
-                </div>
-              ` : ''}
-              ${g.cabinetMode ? `
-                <div class="pills-wrap">
-                  <button class="chip ${!m.cabinetPainted ? 'active' : ''}" data-cabmode="wood">${t('m_wood_grain')}</button>
-                  <button class="chip ${m.cabinetPainted ? 'active' : ''}" data-cabmode="painted">${t('m_painted')}</button>
-                </div>
-              ` : ''}
-              ${g.slots.map((sl) => `
-                <div class="sec">
-                  <div class="sec-row">
-                    <span class="sec-label">${t(sl.label)}</span>
-                    <label class="color-pill" style="--c:${m[sl.key]}"><input type="color" data-mat-input="${sl.key}" value="${m[sl.key]}"></label>
-                  </div>
-                  <div class="swatch-grid">
-                    ${sl.presets.map((hex) =>
-                      `<button class="sq ${m[sl.key].toLowerCase() === hex ? 'active' : ''}" data-mat-swatch="${sl.key}" data-hex="${hex}" style="--c:${hex}"></button>`
-                    ).join('')}
-                  </div>
-                </div>
-              `).join('')}
-              ${g.veinSlider ? `
-                <label class="sec">
-                  <span class="sec-label">${t('m_vein')}</span>
-                  <input id="sl-vein" type="range" min="0" max="1" step="0.02" value="${m.counterVein}">
-                </label>
-              ` : ''}
-            </div>
-          </div>
-        `;
-      }).join('');
     }
+  }
+
+  _bindGlobalDrop() {
+    let dragDepth = 0;
+    addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        dragDepth++;
+        document.body.classList.add('file-drag');
+      }
+    });
+    addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+    });
+    addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) document.body.classList.remove('file-drag');
+    });
+    addEventListener('drop', (e) => {
+      dragDepth = 0;
+      document.body.classList.remove('file-drag');
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      e.preventDefault();
+      this.act.onUploadFile(file);
+    });
   }
 
   _bind() {
@@ -311,29 +354,25 @@ export class UI {
       })
     );
 
+    // Top-center 2-room switcher
+    r.querySelectorAll('[data-room]').forEach((b) =>
+      b.addEventListener('click', () => this.selectRoom(b.dataset.room))
+    );
+
     // Delegated panel-body events
     const body = r.querySelector('#panel-body');
     body.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      if (btn.dataset.tileCol) {
-        this.state.materials.tile = btn.dataset.tileCol;
+      if (btn.dataset.cat) {
+        this.state.category = btn.dataset.cat;
+        this.act.onSelectCategory(btn.dataset.cat);
         this._renderPanelBody();
-        this.act.onMaterialChange();
-      } else if (btn.dataset.tshape) {
-        this.state.tile.shape = btn.dataset.tshape;
+      } else if (btn.dataset.pickModel) {
+        this.act.onSelectModel(btn.dataset.pickModel === 'builtin' ? null : btn.dataset.pickModel);
         this._renderPanelBody();
-        this.act.onMaterialChange();
-      } else if (btn.dataset.tfinish) {
-        this.state.tile.finish = btn.dataset.tfinish;
-        this._renderPanelBody();
-        this.act.onMaterialChange();
-      } else if (btn.dataset.fstyle) {
-        this.state.floorStyle = btn.dataset.fstyle;
-        this._renderPanelBody();
-        this.act.onMaterialChange();
-      } else if (btn.dataset.accToggle) {
-        this.openThing = this.openThing === btn.dataset.accToggle ? null : btn.dataset.accToggle;
+      } else if (btn.dataset.delModel) {
+        this.act.onDeleteUpload(btn.dataset.delModel);
         this._renderPanelBody();
       } else if (btn.dataset.metal) {
         const p = METALS[btn.dataset.metal];
@@ -343,16 +382,24 @@ export class UI {
         this.state.materials.metalness = p.metalness;
         this._renderPanelBody();
         this.act.onMaterialChange();
-      } else if (btn.dataset.cabmode) {
-        this.state.materials.cabinetPainted = btn.dataset.cabmode === 'painted';
+      } else if (btn.dataset.roomCard) {
+        this.selectRoom(btn.dataset.roomCard);
+      } else if (btn.dataset.wallSwatch) {
+        this.state.materials.plaster = btn.dataset.wallSwatch;
         this._renderPanelBody();
         this.act.onMaterialChange();
-      } else if (btn.dataset.matSwatch) {
-        const k = btn.dataset.matSwatch;
-        this.state.materials[k] = btn.dataset.hex;
-        if (k === 'metal') this.state.materials.metalPreset = '';
+      } else if (btn.dataset.fstyle) {
+        this.state.floorStyle = btn.dataset.fstyle;
         this._renderPanelBody();
         this.act.onMaterialChange();
+      }
+    });
+
+    body.addEventListener('change', (e) => {
+      if (e.target.id === 'file-3d' && e.target.files?.[0]) {
+        const file = e.target.files[0];
+        e.target.value = '';
+        this.act.onUploadFile(file);
       }
     });
 
@@ -364,15 +411,21 @@ export class UI {
         el.parentElement.style.setProperty('--c', el.value);
         if (k === 'metal') this.state.materials.metalPreset = '';
         this.act.onMaterialChange();
-      } else if (el.id === 'sl-handmade') {
-        this.state.tile.handmade = +el.value;
-        this.act.onMaterialChange();
-      } else if (el.id === 'sl-grout') {
-        this.state.tile.grout = +el.value;
-        this.act.onMaterialChange();
-      } else if (el.id === 'sl-vein') {
-        this.state.materials.counterVein = +el.value;
-        this.act.onMaterialChange();
+      } else if (el.id === 'sl-scale') {
+        this.state.fixture.scale = +el.value;
+        const out = body.querySelector('#out-scale');
+        if (out) out.textContent = `${Math.round(this.state.fixture.scale * 100)}%`;
+        this.act.onFixtureTransform();
+      } else if (el.id === 'sl-height') {
+        this.state.fixture.heightOffset = +el.value;
+        const out = body.querySelector('#out-height');
+        if (out) out.textContent = `${this.state.fixture.heightOffset >= 0 ? '+' : ''}${this.state.fixture.heightOffset.toFixed(2)} m`;
+        this.act.onFixtureTransform();
+      } else if (el.id === 'sl-rot') {
+        this.state.fixture.rotDeg = +el.value;
+        const out = body.querySelector('#out-rot');
+        if (out) out.textContent = `${Math.round(this.state.fixture.rotDeg)}°`;
+        this.act.onFixtureTransform();
       }
     });
 
@@ -396,7 +449,7 @@ export class UI {
     r.querySelector('#btn-hide').addEventListener('click', () => this.toggleHidden(true));
     r.querySelector('#btn-show-ui').addEventListener('click', () => this.toggleHidden(false));
 
-    // Viewpoint popover
+    // Viewpoints
     r.querySelectorAll('[data-view]').forEach((b) =>
       b.addEventListener('click', () => this.selectView(b.dataset.view))
     );
@@ -411,7 +464,7 @@ export class UI {
       this.act.onFov(this.state.fov);
     });
 
-    // Settings popover
+    // Settings
     r.querySelectorAll('[data-quality]').forEach((b) =>
       b.addEventListener('click', () => {
         this.state.quality = b.dataset.quality;
@@ -470,7 +523,7 @@ export class UI {
       this.act.onResetAll();
     });
 
-    // Bottom time presets
+    // Time presets & Lamps
     r.querySelectorAll('[data-tpreset]').forEach((b) =>
       b.addEventListener('click', () => {
         const p = TIME_PRESETS[b.dataset.tpreset];
@@ -479,8 +532,6 @@ export class UI {
         this.act.onTimePreset(p.time, p.clouds);
       })
     );
-
-    // Bottom lamps
     r.querySelectorAll('[data-ltoggle]').forEach((b) =>
       b.addEventListener('click', () => {
         const k = b.dataset.ltoggle;
@@ -498,11 +549,8 @@ export class UI {
         this._syncPopovers(e.currentTarget);
       })
     );
-    r.querySelector('#btn-all-lamps').addEventListener('click', () => {
-      this.act.onToggleAllLamps();
-    });
+    r.querySelector('#btn-all-lamps').addEventListener('click', () => this.act.onToggleAllLamps());
 
-    // Play / Time / Clouds sliders
     r.querySelector('#btn-play').addEventListener('click', () => {
       this.state.playing = !this.state.playing;
       this._syncPlayBtn();
@@ -521,7 +569,6 @@ export class UI {
       this.act.onSkyChange();
     });
 
-    // Close popovers when clicking canvas
     document.getElementById('view').addEventListener('pointerdown', () => {
       if (this.openPopover || this.openLamp) {
         this.openPopover = null;
@@ -529,6 +576,13 @@ export class UI {
         this._syncPopovers();
       }
     });
+  }
+
+  selectRoom(roomId) {
+    this.state.room = roomId;
+    this.root.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('active', b.dataset.room === roomId));
+    this.act.onRoomChange(roomId);
+    this._renderPanelBody();
   }
 
   _syncPopovers(anchorEl) {
@@ -564,20 +618,15 @@ export class UI {
 
       lpop.querySelectorAll('[data-lpcol]').forEach((b) =>
         b.addEventListener('click', () => {
-          lp.color = b.dataset.lpcol;
-          lp.on = true;
-          this._syncLampPill(k);
-          this._syncAllLampsButton();
-          this._syncPopovers();
+          lp.color = b.dataset.lpcol; lp.on = true;
+          this._syncLampPill(k); this._syncAllLampsButton(); this._syncPopovers();
           this.act.onLampChange(k);
         })
       );
       lpop.querySelector('#lp-custom').addEventListener('input', (e) => {
-        lp.color = e.target.value;
-        lp.on = true;
+        lp.color = e.target.value; lp.on = true;
         e.target.parentElement.style.setProperty('--c', lp.color);
-        this._syncLampPill(k);
-        this._syncAllLampsButton();
+        this._syncLampPill(k); this._syncAllLampsButton();
         this.act.onLampChange(k);
       });
       lpop.querySelector('#sl-lpbr').addEventListener('input', (e) => {
@@ -645,6 +694,16 @@ export class UI {
     if (out) out.textContent = `${Math.round(fov)}°`;
   }
 
+  syncFixtureSliders() {
+    const f = this.state.fixture;
+    const body = this.root.querySelector('#panel-body');
+    if (!body) return;
+    const s = body.querySelector('#sl-scale'), h = body.querySelector('#sl-height'), rt = body.querySelector('#sl-rot');
+    if (s) { s.value = String(f.scale); body.querySelector('#out-scale').textContent = `${Math.round(f.scale * 100)}%`; }
+    if (h) { h.value = String(f.heightOffset); body.querySelector('#out-height').textContent = `${f.heightOffset >= 0 ? '+' : ''}${f.heightOffset.toFixed(2)} m`; }
+    if (rt) { rt.value = String(Math.round(f.rotDeg)); body.querySelector('#out-rot').textContent = `${Math.round(f.rotDeg)}°`; }
+  }
+
   setMode(mode) {
     this.state.mode = mode;
     this.root.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
@@ -657,21 +716,6 @@ export class UI {
     this.state.view = name;
     this.root.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
     this.act.onViewSelect(name);
-  }
-
-  openThingTab(thingId) {
-    this.state.tab = 'things';
-    this.openThing = thingId;
-    this.root.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'things'));
-    this._renderPanelBody();
-    const el = this.root.querySelector(`[data-thing-acc="${thingId}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-
-  openWallsTab() {
-    this.state.tab = 'walls';
-    this.root.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'walls'));
-    this._renderPanelBody();
   }
 
   syncHistory(canUndo, canRedo) {
@@ -698,7 +742,7 @@ export class UI {
     el.textContent = msg;
     el.classList.remove('fade');
     clearTimeout(this.hintTimer);
-    this.hintTimer = setTimeout(() => el.classList.add('fade'), 5500);
+    this.hintTimer = setTimeout(() => el.classList.add('fade'), 5000);
   }
 
   setStats(text) {

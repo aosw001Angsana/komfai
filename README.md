@@ -1,21 +1,24 @@
-# ห้องแชนเดอเลียร์ 3D (WebGPU Real-Time SSGI + SVGF Denoiser)
+# Luxe Delier 3D Lighting Showroom (`komfai`)
 
-ห้องโชว์แชนเดอเลียร์สไตล์อบอุ่น 3 มิติในเบราว์เซอร์ เรนเดอร์แบบเรียลไทม์ลื่น 60 fps ไม่แตกเป็นเม็ดและไม่โหลดใหม่เวลาขยับกล้อง ด้วย **Three.js r188 WebGPU** + **SSGI (แสงชิ่งเรียลไทม์)** + **SVGF Temporal Denoiser** + **กระจกเงาสะท้อนจริง (`reflector`)** + **Window Portal Area Light** + **AgX Tone Mapping** + **TRAA** พร้อมโหมดสำรอง WebGL
+Interactive real-time **WebGPU** 3D lighting & chandelier showroom designed for [Luxe Delier](https://luxedelier.com/), built from scratch with Three.js r188 (`three/webgpu` + TSL) and Vite.
 
-**เปิดดู:** https://aosw001angsana.github.io/komfai/ *(แนะนำ Chrome หรือ Edge รุ่นล่าสุดสำหรับ WebGPU Path Tracing)*
+**Live Demo:** https://aosw001angsana.github.io/komfai/
 
-## ความสามารถหลัก
-- **ผนังและพื้น:** กระเบื้องทำมือ 12 สี + สีอิสระ, 5 ลาย (เมโทร / จัตุรัส / แนวตั้ง / หกเหลี่ยม / ก้างปลา), 3 ผิวเคลือบ (เงา / กึ่งเงา / ด้าน), ปรับความทำมือและร่องยาแนว, เปลี่ยนสีผนังปูน/เพดาน/พื้น และสลับพื้นหินขัดกับพื้นไม้ก้างปลา
-- **ของในห้อง:** ปรับสีและวัสดุได้ทุกชิ้น (แชนเดอเลียร์และโลหะทุกชิ้น, ตู้คอนโซลลายไม้/พ่นสี, ท็อปหินและลายหิน, โซฟาโค้งและหมอน, โต๊ะกลาง, พรม, สตูลและผ้าคลุม, ต้นไม้, หน้าต่าง, ประตู, ของตกแต่ง) หรือคลิกที่ของในฉาก 3D ตรงๆ
-- **เดินดูและย้ายของ:**
-  - โหมด `เดินดู`: ลากเพื่อหมุนมอง, คลิกพื้นหรือกด `W A S D` เพื่อเดิน, คลิกโคมไฟเพื่อเปิดปิด
-  - โหมด `ย้ายของ` (`M`): ลากย้ายเฟอร์นิเจอร์ในห้อง, หมุนด้วย `Q`/`E` หรือล้อเมาส์, ขยับละเอียดด้วยปุ่มลูกศร, เลิกทำ/ทำซ้ำ (`Ctrl+Z`/`Ctrl+Y`)
-- **แสงแดด 24 ชม. และโคมไฟ 5 ดวง:** แชนเดอเลียร์, โคมกิ่งกระจกซ้าย/ขวา, เทียน, ไฟลอย — แยกสีและความสว่างได้ทุกดวง พร้อมช่วงเวลาสำเร็จรูป 6 แบบ, แถบเลื่อนเวลา 24 ชม., ปุ่มเล่นเวลาทั้งวัน, ปรับเมฆ และหมุนทิศหน้าต่าง
-- **มุมกล้องและบันทึกภาพ:** มุมมองสำเร็จรูป 6 มุม (`1`–`6`), ปรับระดับสายตาและมุมกว้างภาพ, บันทึกภาพเป็น PNG, ซ่อนเมนู (`H`), รองรับไทย/อังกฤษ และจำค่าในเบราว์เซอร์
+## Key Features
+- **8 Luxe Delier Product Categories**:
+  - `Sling` (โถงบันได), `Modern Luxury`, `Classic`, `Modern`, `Ceiling Crystal`, `Ceiling`, `Wall` (กิ่งผนัง), `Floor + Table`
+- **Custom 3D Model Uploader**:
+  - Click or drag-and-drop `.glb`, `.gltf`, `.obj`, `.fbx`, or `.stl` files directly into any category
+  - Automatic size normalization, mount-type alignment (`ceiling` / `wall` / `floor`), internal warm lighting, plus real-time Scale, Height, Rotation, and drag-to-move controls
+- **2 Selectable Luxury Mansion Rooms**:
+  - **Room 1 (`โถงบันไดดับเบิ้ลสเปซ`)**: Double-height foyer with sweeping curved wrought-iron grand staircase, curved mezzanine balcony, recessed circular ceiling dome with golden indirect cove LEDs, and openwork gilded arch screen
+  - **Room 2 (`ห้องรับแขกโถงสูง`)**: Double-volume living salon with 2-tier stepped golden coffered ceiling, Corinthian fluted columns, twin backlit arched niches, sheer floor-to-ceiling curtains, dark fluted bar counter, and emerald-gold geometric marble inlay floor
+- **Smooth Locked 60 FPS WebGPU Engine**:
+  - Zero grain, zero progressive reloading; GPU TSL 24-hour sky & sunlight, Thai + English `WASD`/arrow walking controls, optional WebGPU SSGI in Settings.
 
-## พัฒนาและ Build
-```powershell
-npm.cmd install
-npm.cmd run dev      # http://localhost:5188
-npm.cmd run build    # สร้างไฟล์พร้อมเผยแพร่ลงโฟลเดอร์ docs/
+## Development
+```bash
+npm install
+npm run dev
+npm run build   # builds production bundle to docs/ for GitHub Pages
 ```

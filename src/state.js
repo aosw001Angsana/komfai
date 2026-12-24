@@ -1,35 +1,44 @@
 import { DEFAULT_MATERIALS } from './scene/palette.js';
 
-const STORAGE_KEY = 'komfai-chandelier-only-v4';
+const STORAGE_KEY = 'luxedelier-3d-showroom-v6';
 
 export function defaultState() {
   return {
     lang: 'th',
-    tab: 'walls',
+    tab: 'products', // 'products' | 'room'
+    room: 'staircase', // 'staircase' | 'living'
+    category: 'sling', // LUXE_CATEGORIES id
     mode: 'look', // 'look' | 'move'
-    quality: 'auto', // 'auto' | 'low' | 'medium' | 'high' | 'ultra'
-    denoise: false, // Optional heavy SSGI (off by default for locked 60-144 FPS!)
+    quality: 'auto',
+    denoise: false, // Optional SSGI (off by default for locked 60 FPS)
     showStats: true,
-    compass: 115, // 90..270 degrees (window orientation)
-    exposure: 0.05, // -2..+2 EV
-    eyeLevel: 1.52, // 1.00..1.95 m
-    fov: 68, // 28..82 deg
+    compass: 125,
+    exposure: -0.15,
+    eyeLevel: 1.70,
+    fov: 62,
     view: 'room',
-    time: 7.75, // 07:45 bright sunny morning default
-    clouds: 0.25,
+    time: 16.0, // warm golden afternoon showroom light (highlights golden cove LEDs + sparkling crystals!)
+    clouds: 0.22,
     playing: false,
-    tile: {
-      shape: 'metro', // metro | square | vertical | hexagon | herringbone
-      finish: 'gloss', // gloss | satin | matt
-      handmade: 0.55,
-      grout: 0.003,
+    floorStyle: 'marble', // marble | terrazzo | oak
+    fixture: {
+      scale: 1.0,
+      heightOffset: 0.0,
+      rotDeg: 0,
+      offsetX: 0,
+      offsetZ: 0,
     },
-    floorStyle: 'terrazzo', // terrazzo | oak
-    materials: { ...DEFAULT_MATERIALS },
+    materials: {
+      ...DEFAULT_MATERIALS,
+      plaster: '#dfd6c7',
+      ceiling: '#f0ebe1',
+      frame: '#f6f3ec',
+      floor: '#eeeae2',
+    },
     lamps: {
-      chandelier: { on: true, color: '#ffb86c', brightness: 1.0 },
+      main: { on: true, color: '#ffd39e', brightness: 1.0 },
+      cove: { on: true, color: '#ffd08a', brightness: 1.0 },
     },
-    layout: {}, // movableKey -> { x, y, z, rot }
   };
 }
 
@@ -42,12 +51,11 @@ export function loadState() {
     return {
       ...base,
       ...saved,
-      tile: { ...base.tile, ...(saved.tile || {}) },
+      fixture: { ...base.fixture, ...(saved.fixture || {}) },
       materials: { ...base.materials, ...(saved.materials || {}) },
       lamps: Object.fromEntries(
         Object.keys(base.lamps).map((k) => [k, { ...base.lamps[k], ...(saved.lamps?.[k] || {}) }])
       ),
-      layout: saved.layout || {},
     };
   } catch {
     return base;
@@ -56,26 +64,22 @@ export function loadState() {
 
 export function saveState(state) {
   try {
-    const toSave = { ...state, playing: false };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-  } catch {
-    // ignore quota/private-mode errors
-  }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, playing: false }));
+  } catch { /* ignore */ }
 }
 
 export function clearSavedState() {
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
 }
 
-// Undo/Redo history for movable furniture layout
 export class LayoutHistory {
   constructor() {
     this.stack = [];
     this.idx = -1;
   }
-  push(snapshot) {
+  push(snap) {
     this.stack = this.stack.slice(0, this.idx + 1);
-    this.stack.push(structuredClone(snapshot));
+    this.stack.push(structuredClone(snap));
     if (this.stack.length > 40) this.stack.shift();
     this.idx = this.stack.length - 1;
   }
