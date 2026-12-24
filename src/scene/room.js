@@ -960,22 +960,42 @@ export function createSceneContent() {
   flatTex.colorSpace = THREE.SRGBColorSpace;
   flatTex.needsUpdate = true;
 
-  // ── Material Application Helpers ─────────────────────────────────────────
+  // ── Material Application Helpers (dirty-checked so unchanged CanvasTextures are never repacked!) ──
+  let lastTileKey = '', lastFloorKey = '', lastCounterKey = '', lastTableKey = '';
   function applyMaterials(mState, tileState, floorStyle) {
-    tileTex.update({
-      color: mState.tile,
-      groutColor: mState.grout,
-      shape: tileState.shape,
-      handmade: tileState.handmade,
-      grout: tileState.grout,
-      finish: tileState.finish,
-    });
+    const tileKey = `${mState.tile}|${mState.grout}|${tileState.shape}|${tileState.handmade}|${tileState.grout}|${tileState.finish}`;
+    if (tileKey !== lastTileKey) {
+      lastTileKey = tileKey;
+      tileTex.update({
+        color: mState.tile,
+        groutColor: mState.grout,
+        shape: tileState.shape,
+        handmade: tileState.handmade,
+        grout: tileState.grout,
+        finish: tileState.finish,
+      });
+    }
     mats.tile.clearcoat = tileState.finish === 'gloss' ? 0.85 : tileState.finish === 'satin' ? 0.35 : 0.0;
     mats.tile.clearcoatRoughness = tileState.finish === 'gloss' ? 0.08 : 0.26;
     mats.tile.bumpScale = 0.004 + tileState.handmade * 0.008;
-    floorTex.update(mState.floor, floorStyle);
-    counterMarble.update(mState.counter, mState.counterVein);
-    tableMarble.update(mState.tableTop, 0.28);
+
+    const floorKey = `${mState.floor}|${floorStyle}`;
+    if (floorKey !== lastFloorKey) {
+      lastFloorKey = floorKey;
+      floorTex.update(mState.floor, floorStyle);
+    }
+
+    const counterKey = `${mState.counter}|${mState.counterVein}`;
+    if (counterKey !== lastCounterKey) {
+      lastCounterKey = counterKey;
+      counterMarble.update(mState.counter, mState.counterVein);
+    }
+
+    const tableKey = `${mState.tableTop}`;
+    if (tableKey !== lastTableKey) {
+      lastTableKey = tableKey;
+      tableMarble.update(mState.tableTop, 0.28);
+    }
 
     mats.plaster.color.set(mState.plaster);
     mats.ceiling.color.set(mState.ceiling);
