@@ -142,6 +142,7 @@ export class Controller {
 
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      el.focus({ preventScroll: true });
       el.setPointerCapture(e.pointerId);
       this.pointerDown = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false };
       this.anim = null;
@@ -262,30 +263,46 @@ export class Controller {
       this.cb.onFovWheel(this.fov);
     }, { passive: false });
 
-    addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-      const k = e.key.toLowerCase();
+    const isTextInput = (el) => {
+      if (!el) return false;
+      if (el.tagName === 'TEXTAREA') return true;
+      if (el.tagName === 'INPUT') {
+        const ty = (el.type || '').toLowerCase();
+        return ty === 'text' || ty === 'search' || ty === 'email' || ty === 'password' || ty === 'number';
+      }
+      return false;
+    };
 
-      if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.cb.onUndo(); return; }
-      if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); this.cb.onRedo(); return; }
-      if (k === 'm') { this.cb.onToggleMode(); return; }
-      if (k === 'h') { this.cb.onToggleUI(); return; }
-      if (k === 'l') { this.cb.onToggleAllLamps(); return; }
-      if ('123456'.includes(k)) {
+    const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+    // Use physical e.code so shortcuts & WASD work in BOTH Thai (ไ ฟ ห ก) and English keyboard layouts!
+    addEventListener('keydown', (e) => {
+      if (isTextInput(e.target)) return;
+      const code = e.code;
+
+      if ((e.ctrlKey || e.metaKey) && code === 'KeyZ') { e.preventDefault(); this.cb.onUndo(); return; }
+      if ((e.ctrlKey || e.metaKey) && code === 'KeyY') { e.preventDefault(); this.cb.onRedo(); return; }
+      if (code === 'KeyM') { this.cb.onToggleMode(); return; }
+      if (code === 'KeyH') { this.cb.onToggleUI(); return; }
+      if (code === 'KeyL') { this.cb.onToggleAllLamps(); return; }
+      if (code.startsWith('Digit')) {
+        const idx = Number(code.slice(5)) - 1;
         const names = Object.keys(VIEWPOINTS);
-        this.cb.onSelectView(names[Number(k) - 1]);
-        return;
+        if (idx >= 0 && idx < names.length) {
+          this.cb.onSelectView(names[idx]);
+          return;
+        }
       }
 
       if (this.mode === 'move' && this.selected) {
         const step = e.shiftKey ? 0.05 : 0.01;
         let changed = false;
-        if (k === 'q') { this.selected.group.rotation.y += Math.PI / 24; changed = true; }
-        if (k === 'e') { this.selected.group.rotation.y -= Math.PI / 24; changed = true; }
-        if (k === 'arrowleft')  { this.selected.group.position.x -= step; changed = true; }
-        if (k === 'arrowright') { this.selected.group.position.x += step; changed = true; }
-        if (k === 'arrowup')    { this.selected.group.position.z -= step; changed = true; }
-        if (k === 'arrowdown')  { this.selected.group.position.z += step; changed = true; }
+        if (code === 'KeyQ') { this.selected.group.rotation.y += Math.PI / 24; changed = true; }
+        if (code === 'KeyE') { this.selected.group.rotation.y -= Math.PI / 24; changed = true; }
+        if (code === 'ArrowLeft')  { this.selected.group.position.x -= step; changed = true; }
+        if (code === 'ArrowRight') { this.selected.group.position.x += step; changed = true; }
+        if (code === 'ArrowUp')    { this.selected.group.position.z -= step; changed = true; }
+        if (code === 'ArrowDown')  { this.selected.group.position.z += step; changed = true; }
         if (changed) {
           e.preventDefault();
           this._clampMovable(this.selected);
@@ -295,11 +312,18 @@ export class Controller {
         }
       }
 
-      if (['w', 'a', 's', 'd', 'shift'].includes(k)) this.keys.add(k);
+      if (MOVE_CODES.has(code)) {
+        if (code.startsWith('Arrow') && e.target?.tagName === 'INPUT') return;
+        if (code.startsWith('Arrow')) e.preventDefault();
+        this.keys.add(code);
+      }
     });
 
     addEventListener('keyup', (e) => {
-      this.keys.delete(e.key.toLowerCase());
+      this.keys.delete(e.code);
+    });
+    addEventListener('blur', () => {
+      this.keys.clear();
     });
   }
 
@@ -316,15 +340,21 @@ export class Controller {
       dirty = true;
     }
 
-    if (this.mode === 'look' && (this.keys.has('w') || this.keys.has('s') || this.keys.has('a') || this.keys.has('d'))) {
+    const fwd = this.keys.has('KeyW') || (this.mode === 'look' && this.keys.has('ArrowUp'));
+    const back = this.keys.has('KeyS') || (this.mode === 'look' && this.keys.has('ArrowDown'));
+    const left = this.keys.has('KeyA') || (this.mode === 'look' && this.keys.has('ArrowLeft'));
+    const right = this.keys.has('KeyD') || (this.mode === 'look' && this.keys.has('ArrowRight'));
+
+    if (!this.draggingItem && (fwd || back || left || right)) {
       this.anim = null;
-      const speed = (this.keys.has('shift') ? 2.4 : 1.25) * dt;
+      const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      const speed = (fast ? 2.6 : 1.45) * dt;
       const fwdX = -Math.sin(this.yaw), fwdZ = -Math.cos(this.yaw);
       const rightX = Math.cos(this.yaw), rightZ = -Math.sin(this.yaw);
-      if (this.keys.has('w')) { this.pos.x += fwdX * speed; this.pos.z += fwdZ * speed; dirty = true; }
-      if (this.keys.has('s')) { this.pos.x -= fwdX * speed; this.pos.z -= fwdZ * speed; dirty = true; }
-      if (this.keys.has('d')) { this.pos.x += rightX * speed; this.pos.z += rightZ * speed; dirty = true; }
-      if (this.keys.has('a')) { this.pos.x -= rightX * speed; this.pos.z -= rightZ * speed; dirty = true; }
+      if (fwd)   { this.pos.x += fwdX * speed;   this.pos.z += fwdZ * speed;   dirty = true; }
+      if (back)  { this.pos.x -= fwdX * speed;   this.pos.z -= fwdZ * speed;   dirty = true; }
+      if (right) { this.pos.x += rightX * speed; this.pos.z += rightZ * speed; dirty = true; }
+      if (left)  { this.pos.x -= rightX * speed; this.pos.z -= rightZ * speed; dirty = true; }
     }
 
     if (dirty) {
