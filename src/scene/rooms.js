@@ -10,7 +10,7 @@ export const ROOM_SPECS = {
     w: 7.6,
     h: 6.2,
     d: 7.4,
-    mountCeiling: [0, 6.2, -0.35],
+    mountCeiling: [0, 6.35, -0.35],
     mountWall: [0, 2.25, -3.55],
     mountFloor: [-1.15, 0, 0.95],
     defaultCategory: 'sling',
@@ -26,7 +26,7 @@ export const ROOM_SPECS = {
     w: 8.2,
     h: 4.9,
     d: 8.0,
-    mountCeiling: [0, 4.9, -0.25],
+    mountCeiling: [0, 5.16, -0.25],
     mountWall: [0, 2.35, -3.82],
     mountFloor: [-2.38, 0, 0.45],
     defaultCategory: 'modern_luxury',
@@ -712,11 +712,6 @@ export function createRoomsManager() {
       strip.position.set(x, y, z);
       livingRoom.add(strip);
     });
-
-    // Subtle ceiling medallion mount centered at mountCeiling [0, h, -0.25]
-    const cMed = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.05, 32), mats.trim);
-    cMed.position.set(0, h + 0.24, -0.25);
-    livingRoom.add(cMed);
 
     const coveL2 = new THREE.PointLight('#ffc468', 11.5, 16, 1.5);
     coveL2.position.set(0, h - 0.15, -0.25);

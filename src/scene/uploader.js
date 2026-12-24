@@ -76,7 +76,7 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
   const size = box.getSize(new THREE.Vector3());
   const maxDim = Math.max(size.x, size.y, size.z, 0.001);
 
-  const targetSize = mount === 'wall' ? 0.68 : mount === 'floor' ? 1.65 : 1.72;
+  const targetSize = mount === 'wall' ? 0.68 : mount === 'floor' ? 1.65 : 2.05;
   const scale = targetSize / maxDim;
   loaded.scale.multiplyScalar(scale);
 
@@ -86,21 +86,9 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
   const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
   const scaledSize = scaledBox.getSize(new THREE.Vector3());
 
-  let extraDrop = 0;
   if (mount === 'ceiling') {
-    // Add slim brass ceiling canopy + drop rod if uploaded model is short, so it hangs visibly in double-volume rooms!
-    extraDrop = scaledSize.y < 1.8 ? 0.58 : 0.0;
-    if (extraDrop > 0) {
-      const rodMat = metalMat || fallbackMat;
-      const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.04, 24), rodMat);
-      canopy.position.set(0, -0.02, 0);
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, extraDrop + 0.04, 12), rodMat);
-      rod.position.set(0, -extraDrop / 2, 0);
-      canopy.userData = { thing: 'chandelier', lamp: 'main', movable: 'fixture' };
-      rod.userData = { thing: 'chandelier', lamp: 'main', movable: 'fixture' };
-      wrapper.add(canopy, rod);
-    }
-    loaded.position.set(-scaledCenter.x, -scaledBox.max.y - extraDrop, -scaledCenter.z);
+    // Mount uploaded 3D model directly flush against the ceiling (no extra canopy or drop rod!)
+    loaded.position.set(-scaledCenter.x, -scaledBox.max.y, -scaledCenter.z);
   } else if (mount === 'wall') {
     loaded.position.set(-scaledCenter.x, -scaledCenter.y, -scaledBox.min.z);
   } else {
@@ -111,7 +99,7 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
 
   // Realistic warm illumination inside uploaded 3D fixture
   const lightY = mount === 'ceiling'
-    ? -(extraDrop + scaledSize.y * 0.55)
+    ? -scaledSize.y * 0.58
     : mount === 'wall'
       ? 0
       : scaledSize.y * 0.72;

@@ -138,7 +138,7 @@ async function boot() {
     const maxZ = spec.d / 2 - 0.65;
     fixtureHolder.position.set(
       THREE.MathUtils.clamp(base[0] + f.offsetX, -maxX, maxX),
-      THREE.MathUtils.clamp(base[1] + f.heightOffset, 0.0, spec.h + 0.25),
+      THREE.MathUtils.clamp(base[1] + f.heightOffset, 0.0, spec.h + 0.50),
       THREE.MathUtils.clamp(base[2] + f.offsetZ, -maxZ, maxZ)
     );
     fixtureHolder.rotation.y = (f.rotDeg * Math.PI) / 180;
