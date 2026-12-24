@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #14110e; color: #f3ede2; font-family: "IBM Plex Sans Thai", system-ui, sans-serif; overflow: hidden; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.title { position: fixed; top: 20px; left: 24px; pointer-events: none; text-shadow: 0 2px 12px #0008; }
+.title h1 { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: .5px; }
+.title p { margin: 4px 0 0; font-size: 14px; opacity: .75; }
+
+.panel {
+  position: fixed; right: 20px; bottom: 20px; width: min(300px, calc(100vw - 40px));
+  padding: 16px; border-radius: 16px; display: grid; gap: 14px;
+  background: rgba(30, 26, 22, .72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 10px 40px #0007;
+}
+.group { display: grid; gap: 8px; }
+.label { font-size: 13px; opacity: .8; display: flex; justify-content: space-between; }
+
+button, .swatch { font: inherit; color: inherit; cursor: pointer; }
+.toggle { padding: 10px 14px; border-radius: 999px; border: 0; background: #3a332c; font-weight: 500; transition: background .2s; }
+.toggle.on { background: #e8a64a; color: #1d140a; }
+
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px 6px 6px; border-radius: 999px; border: 1px solid #ffffff1f; background: #2a241f; font-size: 13px;
+}
+.swatch::before { content: ""; width: 20px; height: 20px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px #0003; }
+.swatch.active, .shade.active { outline: 2px solid #e8a64a; outline-offset: 1px; }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.shade { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #ffffff2a; background: var(--c); }
+
+input[type=range] { width: 100%; accent-color: #e8a64a; }
+
+@media (max-width: 560px) {
+  .title h1 { font-size: 26px; }
+  .panel { right: 12px; left: 12px; bottom: 12px; width: auto; }
+}
