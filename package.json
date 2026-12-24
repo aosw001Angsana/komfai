@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-thai": "^5.2.5",
+    "oidn-webgpu": "^0.7.1",
     "three": "^0.188.0",
     "three-gpu-pathtracer": "^0.0.31",
     "three-mesh-bvh": "^0.10.1"

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   TileTextureSet,
   FloorTextureSet,
@@ -42,14 +43,16 @@ export function createSceneContent() {
 
   // ── Shared Material Registry (keyed by palette slot) ─────────────────────
   const mats = {
-    tile: new THREE.MeshStandardMaterial({
+    tile: new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       map: tileTex.map,
       bumpMap: tileTex.bumpMap,
-      bumpScale: 0.016,
+      bumpScale: 0.009,
       roughnessMap: tileTex.roughnessMap,
       roughness: 1.0,
-      metalness: 0.02,
+      metalness: 0.01,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.08,
     }),
     plaster: new THREE.MeshStandardMaterial({
       color: DEFAULT_MATERIALS.plaster,
@@ -649,36 +652,70 @@ export function createSceneContent() {
   tag(rack, 'stool');
   root.add(rack);
 
-  // F. Lush Potted Plant in Left-Back Corner (terracotta pot + rich foliage)
+  // F. Realistic Multi-Branch Potted Indoor Plant in Left-Back Corner
   const plant = new THREE.Group();
   plant.position.set(-1.58, 0, -1.68);
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.115, 0.28, 20), mats.pot);
-  pot.position.y = 0.14;
-  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.02, 16), mats.stool);
-  soil.position.y = 0.27;
-  plant.add(pot, soil);
-  // Organic clustered leafy stems
-  const leafGeo = new THREE.SphereGeometry(0.075, 10, 8);
-  const stemGeo = new THREE.CylinderGeometry(0.006, 0.009, 0.42, 6);
-  const tufts = [
-    [0, 0.62, 0, 1.15], [-0.14, 0.56, 0.09, 0.95], [0.15, 0.58, -0.07, 1.0],
-    [-0.12, 0.48, -0.12, 0.9], [0.13, 0.49, 0.13, 0.92], [0.02, 0.78, 0.04, 0.95],
-    [-0.20, 0.42, 0.02, 0.85], [0.20, 0.44, 0.03, 0.88], [0.0, 0.50, 0.18, 0.9],
-    [-0.08, 0.72, -0.08, 0.88], [0.10, 0.70, 0.08, 0.86], [0.0, 0.42, -0.17, 0.85],
+  const potPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.105, 0.0),
+    new THREE.Vector2(0.145, 0.22),
+    new THREE.Vector2(0.160, 0.25),
+    new THREE.Vector2(0.160, 0.285),
+    new THREE.Vector2(0.140, 0.285),
+    new THREE.Vector2(0.135, 0.24),
   ];
-  tufts.forEach(([x, y, z, sc], idx) => {
-    const st = new THREE.Mesh(stemGeo, mats.leaf);
-    st.position.set(x * 0.45, y * 0.55 + 0.12, z * 0.45);
-    st.rotation.set(z * 1.4, 0, -x * 1.4);
-    const lf = new THREE.Mesh(leafGeo, mats.leaf);
-    lf.position.set(x, y, z);
-    lf.scale.set(1.3 * sc, 0.55 * sc, 0.9 * sc);
-    lf.rotation.set(0.35, idx * 1.1, 0.28);
-    plant.add(st, lf);
-  });
+  const pot = new THREE.Mesh(new THREE.LatheGeometry(potPts, 24), mats.pot);
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.138, 0.02, 18), mats.stool);
+  soil.position.y = 0.255;
+  plant.add(pot, soil);
+
+  // Build organic branching twigs & 58 individual elliptical leaf blades merged cleanly!
+  const pRand = (() => { let s = 2026; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
+  const normGeo = (geo, mat4) => {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    if (mat4) g.applyMatrix4(mat4);
+    return g;
+  };
+  const leafBladeBase = new THREE.SphereGeometry(0.052, 7, 5);
+  leafBladeBase.scale(1.55, 0.14, 0.72);
+  const twigBase = new THREE.CylinderGeometry(0.0038, 0.0068, 0.42, 6);
+  const pLeafParts = [], pStemParts = [];
+  const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), ps = new THREE.Vector3(), pp = new THREE.Vector3();
+
+  for (let b = 0; b < 11; b++) {
+    const ang = (b / 11) * Math.PI * 2 + pRand() * 0.4;
+    const spread = 0.12 + pRand() * 0.22;
+    const hStem = 0.26 + pRand() * 0.36;
+    const tipX = Math.cos(ang) * spread, tipY = 0.26 + hStem, tipZ = Math.sin(ang) * spread;
+    const dir = new THREE.Vector3(tipX, hStem, tipZ).normalize();
+    pq.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    pm.compose(pp.set(tipX * 0.5, 0.25 + hStem * 0.5, tipZ * 0.5), pq, ps.set(1, hStem / 0.42, 1));
+    pStemParts.push(normGeo(twigBase, pm));
+
+    // 5 leaves clustered organically along upper half of each branch
+    for (let k = 0; k < 5; k++) {
+      const f = 0.48 + (k / 4) * 0.54;
+      const la = ang + (k - 2) * 0.75 + (pRand() - 0.5) * 0.5;
+      const sc = 0.65 + pRand() * 0.55;
+      pq.setFromEuler(new THREE.Euler(0.28 + (pRand() - 0.5) * 0.5, la, (pRand() - 0.5) * 0.45));
+      pm.compose(
+        pp.set(tipX * f + Math.cos(la) * 0.045, 0.26 + hStem * f + (pRand() - 0.5) * 0.04, tipZ * f + Math.sin(la) * 0.045),
+        pq,
+        ps.setScalar(sc)
+      );
+      pLeafParts.push(normGeo(leafBladeBase, pm));
+    }
+  }
+  const plantStems = new THREE.Mesh(mergeGeometries(pStemParts, false), mats.stool);
+  const plantLeaves = new THREE.Mesh(mergeGeometries(pLeafParts, false), mats.leaf);
+  plant.add(plantStems, plantLeaves);
+  [leafBladeBase, twigBase, ...pStemParts, ...pLeafParts].forEach((g) => g.dispose());
   tag(plant, 'plant');
   root.add(plant);
-  registerMovable('plant', plant, 0.26, 0.26);
+  registerMovable('plant', plant, 0.28, 0.28);
 
   // G. Optional Floating Studio Fill Light (hidden by default, turns on when user enables 'ไฟลอย')
   const floatGroup = new THREE.Group();
@@ -698,70 +735,202 @@ export function createSceneContent() {
   root.add(floatGroup);
   registerMovable('float', floatGroup, 0.12, 0.12, { air: true });
 
-  // ── 5. Sunlit European Countryside Garden Outside the Window ─────────────
+  // ── 5. Realistic Sunlit Countryside Garden Outside the Window ────────────
+  // Uses procedural botanical leaf-cluster textures (alpha-tested fine leaves!) + layered hills
   const garden = new THREE.Group();
-  const grassMat = new THREE.MeshStandardMaterial({ color: '#6b8749', roughness: 0.94 });
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: '#4f6e39', roughness: 0.88 });
-  const cypressMat = new THREE.MeshStandardMaterial({ color: '#395531', roughness: 0.90 });
-  const oakMat = new THREE.MeshStandardMaterial({ color: '#58783e', roughness: 0.88 });
-  const hillMat = new THREE.MeshStandardMaterial({ color: '#78916b', roughness: 0.96 });
-  const barkMat = new THREE.MeshStandardMaterial({ color: '#5b4634', roughness: 0.92 });
+  const gRand = (() => { let s = 8842; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
 
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(50, 36), grassMat);
+  // A. Sunlit meadow grass texture (varied sunlit blades & soft mowing bands)
+  const lawnC = document.createElement('canvas');
+  lawnC.width = lawnC.height = 512;
+  const lCtx = lawnC.getContext('2d');
+  lCtx.fillStyle = '#738f4a';
+  lCtx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 6000; i++) {
+    const x = gRand() * 512, y = gRand() * 512, r = 1 + gRand() * 4.5;
+    lCtx.fillStyle = gRand() > 0.42 ? 'rgba(154,182,92,0.24)' : 'rgba(58,84,38,0.24)';
+    lCtx.beginPath(); lCtx.arc(x, y, r, 0, Math.PI * 2); lCtx.fill();
+  }
+  const lawnTex = new THREE.CanvasTexture(lawnC);
+  lawnTex.colorSpace = THREE.SRGBColorSpace;
+  lawnTex.wrapS = lawnTex.wrapT = THREE.RepeatWrapping;
+  lawnTex.repeat.set(14, 12);
+
+  // B. Fine dense boxwood hedge leaf texture (hundreds of tiny leaves, diffuse + bump)
+  const hedgeC = document.createElement('canvas');
+  const hedgeBC = document.createElement('canvas');
+  hedgeC.width = hedgeC.height = hedgeBC.width = hedgeBC.height = 256;
+  const hCtx = hedgeC.getContext('2d'), hbCtx = hedgeBC.getContext('2d');
+  hCtx.fillStyle = '#385226'; hCtx.fillRect(0, 0, 256, 256);
+  hbCtx.fillStyle = '#303030'; hbCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2200; i++) {
+    const x = gRand() * 256, y = gRand() * 256;
+    const rx = 2.5 + gRand() * 3.8, ry = 1.6 + gRand() * 2.4, rot = gRand() * Math.PI;
+    const sun = gRand();
+    const r = Math.round(58 + sun * 76), g = Math.round(86 + sun * 82), b = Math.round(34 + sun * 36);
+    hCtx.save(); hCtx.translate(x, y); hCtx.rotate(rot);
+    hCtx.fillStyle = `rgb(${r},${g},${b})`;
+    hCtx.beginPath(); hCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); hCtx.fill();
+    hCtx.restore();
+    const bv = Math.round(90 + sun * 155);
+    hbCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    hbCtx.fillRect(x - 2, y - 2, 4, 4);
+  }
+  const hedgeTex = new THREE.CanvasTexture(hedgeC);
+  hedgeTex.colorSpace = THREE.SRGBColorSpace;
+  hedgeTex.wrapS = hedgeTex.wrapT = THREE.RepeatWrapping;
+  hedgeTex.repeat.set(7, 1.4);
+  const hedgeBump = new THREE.CanvasTexture(hedgeBC);
+  hedgeBump.wrapS = hedgeBump.wrapT = THREE.RepeatWrapping;
+  hedgeBump.repeat.set(7, 1.4);
+
+  // C. Alpha-tested botanical tree canopy texture (organic leafy boughs with real sky gaps!)
+  function makeFoliageCard(seed, aspectY = 1.0, palette = [[64, 96, 42], [96, 134, 58], [134, 162, 74], [42, 68, 30]]) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 512, 512);
+    let s = seed >>> 0;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+
+    // Paint organic sub-bough leaf clusters so silhouette is natural & lacy (zero round blob outline)
+    const clusters = aspectY > 1.3 ? 34 : 26;
+    for (let cl = 0; cl < clusters; cl++) {
+      let cx, cy, radX, radY;
+      if (aspectY > 1.3) {
+        // Tall slender cypress flame profile
+        const u = cl / (clusters - 1);
+        cy = 480 - u * 440;
+        const env = Math.sin(Math.pow(u, 0.72) * Math.PI) * 95 + (1 - u) * 28;
+        cx = 256 + (rnd() - 0.5) * env * 1.1;
+        radX = 28 + env * 0.48;
+        radY = 34 + rnd() * 22;
+      } else {
+        // Broad irregular oak crown
+        const ang = rnd() * Math.PI * 2;
+        const d = Math.pow(rnd(), 0.65) * 155;
+        cx = 256 + Math.cos(ang) * d * 1.08;
+        cy = 256 + Math.sin(ang) * d * 0.88;
+        radX = 48 + rnd() * 44;
+        radY = 40 + rnd() * 38;
+      }
+      const leaves = aspectY > 1.3 ? 75 : 95;
+      for (let i = 0; i < leaves; i++) {
+        const a = rnd() * Math.PI * 2;
+        const r = Math.sqrt(rnd());
+        const lx = cx + Math.cos(a) * radX * r;
+        const ly = cy + Math.sin(a) * radY * r;
+        const col = palette[Math.floor(rnd() * palette.length)];
+        const lit = 0.78 + (1 - ly / 512) * 0.34 + (rnd() - 0.5) * 0.16;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(rnd() * Math.PI);
+        ctx.fillStyle = `rgb(${Math.min(255, col[0] * lit) | 0},${Math.min(255, col[1] * lit) | 0},${Math.min(255, col[2] * lit) | 0})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5.5 + rnd() * 6.5, 3.0 + rnd() * 3.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  const oakTex = makeFoliageCard(4101, 1.0, [[58, 92, 38], [88, 126, 52], [122, 152, 66], [40, 66, 28]]);
+  const cypTex = makeFoliageCard(7209, 2.2, [[42, 66, 36], [56, 84, 44], [74, 102, 54], [30, 50, 28]]);
+
+  const grassMat = new THREE.MeshStandardMaterial({ map: lawnTex, roughness: 0.95 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ map: hedgeTex, bumpMap: hedgeBump, bumpScale: 0.045, roughness: 0.92 });
+  const oakCardMat = new THREE.MeshStandardMaterial({ map: oakTex, alphaTest: 0.45, roughness: 0.88, side: THREE.DoubleSide });
+  const cypCardMat = new THREE.MeshStandardMaterial({ map: cypTex, alphaTest: 0.45, roughness: 0.90, side: THREE.DoubleSide });
+  const hillNearMat = new THREE.MeshStandardMaterial({ color: '#7e9969', roughness: 0.96 });
+  const hillFarMat = new THREE.MeshStandardMaterial({ color: '#9eb2a8', roughness: 0.98 });
+  const barkMat = new THREE.MeshStandardMaterial({ color: '#584433', roughness: 0.92 });
+
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(76, 56), grassMat);
   lawn.rotation.x = -Math.PI / 2;
-  lawn.position.set(0, -0.05, -20);
+  lawn.position.set(0, -0.05, -26);
   lawn.receiveShadow = true;
   garden.add(lawn);
 
-  // Sculpted double-tier garden hedges just outside the window
-  const hedge1 = new THREE.Mesh(new THREE.BoxGeometry(16, 1.35, 1.1), hedgeMat);
-  hedge1.position.set(-2.2, 0.65, -7.2);
-  hedge1.castShadow = true;
-  hedge1.receiveShadow = true;
-  const hedge2 = new THREE.Mesh(new THREE.BoxGeometry(22, 1.55, 1.3), hedgeMat);
-  hedge2.position.set(1.5, 0.75, -13.5);
-  hedge2.castShadow = true;
-  hedge2.receiveShadow = true;
-  garden.add(hedge1, hedge2);
+  // Clean architectural trimmed boxwood hedges with fine bumpy leaf texture (rounded top edge!)
+  const makeHedge = (len, height, depth, x, z) => {
+    const shape = new THREE.Shape();
+    const hwH = depth / 2, r = 0.14;
+    shape.moveTo(-hwH, 0);
+    shape.lineTo(hwH, 0);
+    shape.lineTo(hwH, height - r);
+    shape.quadraticCurveTo(hwH, height, hwH - r, height);
+    shape.lineTo(-hwH + r, height);
+    shape.quadraticCurveTo(-hwH, height, -hwH, height - r);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, curveSegments: 6 });
+    geo.rotateY(Math.PI / 2);
+    geo.translate(x - len / 2, 0, z);
+    const mesh = new THREE.Mesh(geo, hedgeMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    garden.add(mesh);
+  };
+  makeHedge(10.5, 1.05, 0.85, -3.4, -7.8);
+  makeHedge(24.0, 1.18, 0.95, 1.5, -15.5);
 
-  // Tall Mediterranean cypress trees on the right-center view
+  // Tall Mediterranean Cypress trees (crossed alpha-tested botanical foliage planes + real trunks!)
   const cypSpots = [
-    [1.35, -10.2, 4.9, 0.48],
-    [2.35, -11.0, 5.7, 0.52],
-    [3.55, -12.0, 4.4, 0.45],
-    [-4.8, -14.2, 5.1, 0.55],
+    [1.05, -11.4, 4.9, 1.55],
+    [2.15, -12.6, 5.9, 1.75],
+    [3.35, -13.8, 4.4, 1.45],
+    [-6.6, -16.2, 5.2, 1.65],
   ];
-  cypSpots.forEach(([x, z, th, rad]) => {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.1, 8), barkMat);
-    trunk.position.set(x, 0.55, z);
-    const body = new THREE.Mesh(new THREE.ConeGeometry(rad, th, 10), cypressMat);
-    body.position.set(x, 0.95 + th / 2, z);
-    body.castShadow = true;
-    garden.add(trunk, body);
+  cypSpots.forEach(([cx, cz, th, tw]) => {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 1.6, 8), barkMat);
+    trunk.position.set(cx, 0.75, cz);
+    trunk.castShadow = true;
+    garden.add(trunk);
+    [0, Math.PI / 3, (Math.PI * 2) / 3].forEach((rot) => {
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), cypCardMat);
+      card.position.set(cx, 0.75 + th / 2, cz);
+      card.rotation.y = rot;
+      card.castShadow = true;
+      garden.add(card);
+    });
   });
 
-  // Broad sunlit leafy tree framing the far-left edge of the window
-  const oak = new THREE.Group();
-  oak.position.set(-3.75, 0, -10.4);
-  const oTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 2.2, 10), barkMat);
-  oTrunk.position.y = 1.1;
-  oak.add(oTrunk);
-  [[0, 3.0, 0, 1.45], [-0.85, 2.5, 0.3, 1.05], [0.8, 2.6, -0.2, 1.1], [0.2, 3.7, 0.2, 1.15]].forEach(([x, y, z, r]) => {
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), oakMat);
-    crown.position.set(x, y, z);
-    crown.castShadow = true;
-    oak.add(crown);
+  // Broad sunlit leafy Oak tree on the left side of the window (multi-plane botanical canopy + gnarled trunk)
+  const oakG = new THREE.Group();
+  oakG.position.set(-2.95, 0, -10.2);
+  const oTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 2.3, 10), barkMat);
+  oTrunk.position.y = 1.15;
+  oTrunk.rotation.z = -0.05;
+  oTrunk.castShadow = true;
+  oakG.add(oTrunk);
+  [
+    [0.25, 3.05, 0.0, 3.9, 3.2, 0.0],
+    [0.30, 3.05, 0.05, 3.8, 3.1, Math.PI * 0.36],
+    [0.20, 3.10, -0.05, 3.7, 3.0, -Math.PI * 0.34],
+    [0.85, 2.75, 0.45, 2.4, 2.1, 0.22],
+  ].forEach(([x, y, z, cw, ch, rot]) => {
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), oakCardMat);
+    card.position.set(x, y, z);
+    card.rotation.y = rot;
+    card.castShadow = true;
+    oakG.add(card);
   });
-  garden.add(oak);
+  garden.add(oakG);
 
-  // Soft distant rolling hills on the horizon
-  const hill1 = new THREE.Mesh(new THREE.SphereGeometry(18, 20, 12), hillMat);
-  hill1.scale.set(2.2, 0.32, 0.8);
-  hill1.position.set(-6, -1.5, -34);
-  const hill2 = new THREE.Mesh(new THREE.SphereGeometry(20, 20, 12), hillMat);
-  hill2.scale.set(2.0, 0.38, 0.8);
-  hill2.position.set(12, -1.2, -37);
-  garden.add(hill1, hill2);
+  // Soft distant rolling countryside hills fading into warm atmospheric mist
+  const hill1 = new THREE.Mesh(new THREE.SphereGeometry(22, 24, 14), hillNearMat);
+  hill1.scale.set(2.3, 0.22, 0.7);
+  hill1.position.set(-7, -0.5, -34);
+  const hill2 = new THREE.Mesh(new THREE.SphereGeometry(24, 24, 14), hillNearMat);
+  hill2.scale.set(2.0, 0.26, 0.7);
+  hill2.position.set(12, -0.3, -38);
+  const hillFar = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 14), hillFarMat);
+  hillFar.scale.set(2.6, 0.30, 0.65);
+  hillFar.position.set(2, 0.5, -50);
+  garden.add(hill1, hill2, hillFar);
   root.add(garden);
 
   // ── Lamp Controllers Map ─────────────────────────────────────────────────
@@ -801,6 +970,9 @@ export function createSceneContent() {
       grout: tileState.grout,
       finish: tileState.finish,
     });
+    mats.tile.clearcoat = tileState.finish === 'gloss' ? 0.85 : tileState.finish === 'satin' ? 0.35 : 0.0;
+    mats.tile.clearcoatRoughness = tileState.finish === 'gloss' ? 0.08 : 0.26;
+    mats.tile.bumpScale = 0.004 + tileState.handmade * 0.008;
     floorTex.update(mState.floor, floorStyle);
     counterMarble.update(mState.counter, mState.counterVein);
     tableMarble.update(mState.tableTop, 0.28);

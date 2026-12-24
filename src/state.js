@@ -8,11 +8,12 @@ export function defaultState() {
     tab: 'walls',
     mode: 'look', // 'look' | 'move'
     quality: 'auto', // 'auto' | 'low' | 'medium' | 'high' | 'ultra'
+    denoise: true, // Intel OIDN WebGPU AI Denoiser
     showStats: true,
     compass: 115, // 90..270 degrees (window orientation)
-    exposure: 0.0, // -2..+2 EV
-    eyeLevel: 1.54, // 1.00..1.95 m
-    fov: 65, // 28..82 deg
+    exposure: 0.05, // -2..+2 EV
+    eyeLevel: 1.52, // 1.00..1.95 m
+    fov: 68, // 28..82 deg
     view: 'room',
     time: 6.55, // 06:33 morning default matching cozy reference look
     clouds: 0.25,

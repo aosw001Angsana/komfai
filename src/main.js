@@ -3,7 +3,8 @@ import '@fontsource/ibm-plex-sans-thai/500.css';
 import './ui/styles.css';
 
 import * as THREE from 'three/webgpu';
-import { WebGPUPathTracer, RANDOM_BLUE_DITHER } from 'three-gpu-pathtracer/webgpu';
+import { WebGPUPathTracer, OIDNDenoiser, RANDOM_BLUE_DITHER } from 'three-gpu-pathtracer/webgpu';
+import { initUNetFromURL } from 'oidn-webgpu';
 import { createSceneContent } from './scene/room.js';
 import { SkySystem } from './scene/sky.js';
 import { Controller } from './controls/Controller.js';
@@ -11,12 +12,13 @@ import { defaultState, loadState, saveState, clearSavedState, LayoutHistory } fr
 import { UI } from './ui/UI.js';
 import { setLang, t } from './ui/i18n.js';
 
+// With Intel OIDN AI Denoiser active, 18–64 samples produce cleaner, smoother results than 500+ raw samples!
 const QUALITY_CFG = {
-  low:    { scale: 0.52, bounces: 4, maxSamples: 120 },
-  medium: { scale: 0.65, bounces: 5, maxSamples: 200 },
-  high:   { scale: 0.82, bounces: 5, maxSamples: 320 },
-  ultra:  { scale: 1.00, bounces: 7, maxSamples: 512 },
-  auto:   { scale: 0.72, bounces: 5, maxSamples: 240 },
+  low:    { scale: 0.65, bounces: 4, maxSamples: 14, rawSamples: 120 },
+  medium: { scale: 0.78, bounces: 5, maxSamples: 22, rawSamples: 200 },
+  auto:   { scale: 0.85, bounces: 5, maxSamples: 28, rawSamples: 240 },
+  high:   { scale: 0.94, bounces: 6, maxSamples: 44, rawSamples: 320 },
+  ultra:  { scale: 1.00, bounces: 7, maxSamples: 80, rawSamples: 512 },
 };
 
 const cover = document.getElementById('cover');
@@ -104,12 +106,12 @@ async function boot() {
     scene.environmentIntensity = sky.envIntensity;
     scene.backgroundIntensity = Math.max(0.18, sky.envIntensity * 1.15);
 
-    // Sync Window Portal Light so smooth sky daylight enters the room noise-free!
+    // Sync Window Portal Light so crisp natural sky daylight enters the room cleanly!
     const day = THREE.MathUtils.smoothstep(sol.elevDeg, -6, 16);
-    const cloudDim = 1.0 - state.clouds * 0.42;
-    const portalCol = new THREE.Color('#283a62').lerp(sky.sunColor.clone().lerp(new THREE.Color('#e8f2ff'), 0.55), day);
+    const cloudDim = 1.0 - state.clouds * 0.38;
+    const portalCol = new THREE.Color('#283a62').lerp(sky.sunColor.clone().lerp(new THREE.Color('#edf4ff'), 0.65), day);
     room.windowPortal.color.copy(portalCol);
-    room.windowPortal.intensity = (0.12 + day * 3.2 * cloudDim);
+    room.windowPortal.intensity = (0.14 + day * 5.2 * cloudDim);
 
     if (!usePathTracer) fallbackHemi.intensity = 0.14 + sky.envIntensity * 0.25;
   };
@@ -225,14 +227,26 @@ async function boot() {
   resize();
   addEventListener('resize', resize);
 
-  // Initialize WebGPUPathTracer if available
+  // Initialize WebGPUPathTracer + Intel OIDN AI Denoiser if available
+  let denoiser = null;
+  let denoiseProgress = 0;
+
+  const applyQuality = (q) => {
+    if (!pathTracer) return;
+    const cfg = QUALITY_CFG[q] || QUALITY_CFG.auto;
+    pathTracer.renderScale = cfg.scale;
+    pathTracer.maxBounces = cfg.bounces;
+    pathTracer.maxSamples = state.denoise ? cfg.maxSamples : cfg.rawSamples;
+    pathTracer.reset();
+  };
+
   if (usePathTracer) {
     setProgress(0.42, 'l_compile');
     pathTracer = new WebGPUPathTracer(renderer);
     pathTracer.multipleImportanceSampling = true;
-    pathTracer.filterGlossyFactor = 1.5;
-    pathTracer.clampDirect = 6.5;
-    pathTracer.clampIndirect = 3.5;
+    pathTracer.filterGlossyFactor = 1.4;
+    pathTracer.clampDirect = 8.0;
+    pathTracer.clampIndirect = 4.5;
     pathTracer.dynamicLowRes = true;
     pathTracer.adaptiveFrameBudget = true;
     pathTracer.targetFrameTime = 16;
@@ -240,32 +254,47 @@ async function boot() {
     pathTracer.fadeDuration = 180;
     pathTracer.setRandom(RANDOM_BLUE_DITHER);
 
-    const applyQuality = (q) => {
-      const cfg = QUALITY_CFG[q] || QUALITY_CFG.auto;
-      pathTracer.renderScale = cfg.scale;
-      pathTracer.maxBounces = cfg.bounces;
-      pathTracer.maxSamples = cfg.maxSamples;
-      pathTracer.reset();
-    };
+    // Attach Intel Open Image Denoise (OIDN) WebGPU Neural Denoiser (self-hosted weights)
+    denoiser = new OIDNDenoiser({
+      initUNetFromURL,
+      auxWeightsUrl: './weights/rt_hdr_alb_nrm.tza',
+      useAuxiliaryBuffers: true,
+    });
+    denoiser.addEventListener('error', (ev) => {
+      console.warn('OIDN Denoiser unavailable, continuing with raw path tracing:', ev.error);
+    });
+    if (state.denoise) pathTracer.setDenoiser(denoiser);
+
     applyQuality(state.quality);
 
     pathTracer.addEventListener('progress', (ev) => {
-      if (ev.stage === 'building' && ev.progress != null) setProgress(0.35 + ev.progress * 0.25, 'l_scene');
-      if (ev.stage === 'compiling') setProgress(0.72, 'l_compile');
+      if (ev.stage === 'building' && ev.progress != null) setProgress(0.35 + ev.progress * 0.22, 'l_scene');
+      if (ev.stage === 'compiling') setProgress(0.68, 'l_compile');
+      if (ev.stage === 'denoising') {
+        denoiseProgress = ev.progress ?? 0;
+        if (!cover.hidden) setProgress(0.86 + denoiseProgress * 0.13, 'l_denoise');
+      }
     });
 
     await pathTracer.setScene(scene, camera);
-    setProgress(0.88, 'l_compile');
+    setProgress(0.76, 'l_compile');
 
-    // Wait until async WGSL compilation finishes & accumulate clean initial frames behind cover!
+    // Warm up initial samples + first OIDN AI denoise pass behind cover so first reveal is 100% photo-smooth!
     const tStart = performance.now();
-    while (performance.now() - tStart < 15000) {
+    while (performance.now() - tStart < 18000) {
       pathTracer.renderSample();
       await new Promise(requestAnimationFrame);
+      if (pathTracer.complete) {
+        pathTracer.renderTo(null); // present the final completed OIDN tile!
+        break;
+      }
       if (!pathTracer.compiling) {
         const sc = await pathTracer.getSampleCountsAsync().catch(() => ({ avg: 0 }));
-        setProgress(0.88 + Math.min(0.12, (sc.avg / 10) * 0.12));
-        if (sc.avg >= 8) break;
+        const target = pathTracer.maxSamples || 24;
+        if (!denoiser?.running) {
+          setProgress(0.76 + Math.min(0.10, (sc.avg / target) * 0.10), 'l_compile');
+        }
+        if (!state.denoise && sc.avg >= 10) break;
       }
     }
   } else {
@@ -312,12 +341,13 @@ async function boot() {
       saveState(state);
     },
     onQuality: (q) => {
-      if (pathTracer) {
-        const cfg = QUALITY_CFG[q] || QUALITY_CFG.auto;
-        pathTracer.renderScale = cfg.scale;
-        pathTracer.maxBounces = cfg.bounces;
-        pathTracer.maxSamples = cfg.maxSamples;
-        pathTracer.reset();
+      applyQuality(q);
+      saveState(state);
+    },
+    onDenoiseToggle: (enabled) => {
+      if (pathTracer && denoiser) {
+        pathTracer.setDenoiser(enabled ? denoiser : null);
+        applyQuality(state.quality);
       }
       saveState(state);
     },
@@ -351,10 +381,8 @@ async function boot() {
       applyAllLamps();
       applySky();
       if (pathTracer) {
-        const cfg = QUALITY_CFG[state.quality];
-        pathTracer.renderScale = cfg.scale;
-        pathTracer.maxBounces = cfg.bounces;
-        pathTracer.maxSamples = cfg.maxSamples;
+        if (denoiser) pathTracer.setDenoiser(state.denoise ? denoiser : null);
+        applyQuality(state.quality);
         pathTracer.updateMaterials();
         pathTracer.updateLights();
         pathTracer.updateEnvironment();
@@ -385,6 +413,7 @@ async function boot() {
   let lastSampleCheck = 0;
   let lastAvgSamples = 0;
   let lastSkyRefresh = 0;
+  let presentedComplete = false;
 
   function downloadPNG() {
     const d = new Date();
@@ -451,12 +480,13 @@ async function boot() {
 
     // Render frame
     if (pathTracer) {
-      if (!pathTracer.complete || pendingScreenshot) {
-        if (pendingScreenshot && pathTracer.complete) {
-          pathTracer.renderTo(null);
-        } else {
-          pathTracer.renderSample();
-        }
+      if (!pathTracer.complete) {
+        presentedComplete = false;
+        pathTracer.renderSample();
+      } else if (!presentedComplete || pendingScreenshot) {
+        // Present the final completed OIDN denoised image (including its very last tile!)
+        pathTracer.renderTo(null);
+        presentedComplete = true;
       }
       if (pendingScreenshot) {
         pendingScreenshot = false;
@@ -475,9 +505,14 @@ async function boot() {
         const rw = Math.round(canvas.width * pathTracer.renderScale);
         const rh = Math.round(canvas.height * pathTracer.renderScale);
         const res = `${rw}×${rh} → ${innerWidth}×${innerHeight}`;
-        const label = pathTracer.complete
-          ? `${t('settled')} · ${lastAvgSamples} ${t('samples')} · ${res}`
-          : `${Math.round(fpsSmooth)} fps · ${lastAvgSamples} ${t('samples')} · ${res}`;
+        let label;
+        if (pathTracer.complete) {
+          label = `${t('settled')}${state.denoise ? ' (AI)' : ''} · ${lastAvgSamples} ${t('samples')} · ${res}`;
+        } else if (denoiser?.running) {
+          label = `${t('denoising')} ${Math.round(denoiseProgress * 100)}% · ${res}`;
+        } else {
+          label = `${Math.round(fpsSmooth)} fps · ${lastAvgSamples} ${t('samples')} · ${res}`;
+        }
         ui.setStats(label);
       }
     } else {

@@ -232,7 +232,7 @@ export function createChandelier(ceilingY, metalMat) {
   });
 
   // Clean physical point light inside chandelier for smooth noise-free MIS illumination
-  const light = new THREE.PointLight('#ffb56b', 9.0, 14, 2);
+  const light = new THREE.PointLight('#ffd29a', 7.4, 15, 2);
   light.position.set(0, bodyTop - 0.44, 0);
   light.castShadow = true;
   root.add(light);
@@ -243,9 +243,9 @@ export function createChandelier(ceilingY, metalMat) {
   function setLamp(on, hex, brightness) {
     const c = new THREE.Color(hex);
     light.color.copy(c);
-    light.intensity = on ? 9.0 * brightness : 0;
+    light.intensity = on ? 7.4 * brightness : 0;
     bulbMat.emissive.copy(c);
-    bulbMat.emissiveIntensity = on ? 2.2 * Math.sqrt(brightness) : 0;
+    bulbMat.emissiveIntensity = on ? 2.6 * Math.sqrt(brightness) : 0;
   }
 
   return { group: root, light, bulbMat, crystalMat, setLamp };
@@ -285,16 +285,16 @@ export function createWallSconce(name, x, y, z, metalMat) {
     g.add(mesh);
   });
 
-  const light = new THREE.PointLight('#ffb56b', 2.4, 8, 2);
+  const light = new THREE.PointLight('#ffd29a', 1.75, 7.5, 2);
   light.position.set(0.165, 0.085, 0);
   g.add(light);
 
   function setLamp(on, hex, brightness) {
     const c = new THREE.Color(hex);
     light.color.copy(c);
-    light.intensity = on ? 2.4 * brightness : 0;
+    light.intensity = on ? 1.75 * brightness : 0;
     globeMat.emissive.copy(c);
-    globeMat.emissiveIntensity = on ? 2.4 * Math.sqrt(brightness) : 0;
+    globeMat.emissiveIntensity = on ? 2.6 * Math.sqrt(brightness) : 0;
   }
 
   return { group: g, light, globeMat, setLamp };

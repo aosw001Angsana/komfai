@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { ROOM } from '../scene/room.js';
 
 export const VIEWPOINTS = {
-  room:       { pos: [1.72, 1.54, 1.92],  yaw: 0.52,  pitch: -0.05 },
+  room:       { pos: [1.76, 1.52, 1.94],  yaw: 0.56,  pitch: -0.06 },
   chandelier: { pos: [1.22, 2.18, 1.28],  yaw: 0.66,  pitch: 0.14 },
   mirror:     { pos: [-0.20, 1.56, 0.20], yaw: 1.45,  pitch: -0.05 },
   window:     { pos: [-1.10, 1.56, 0.95], yaw: -0.45, pitch: -0.06 },

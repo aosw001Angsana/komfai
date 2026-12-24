@@ -119,6 +119,10 @@ export class UI {
           </div>
         </div>
         <label class="sec-row" style="cursor:pointer">
+          <span class="sec-label">${t('ai_denoise')}</span>
+          <input id="chk-denoise" type="checkbox" ${s.denoise ? 'checked' : ''}>
+        </label>
+        <label class="sec-row" style="cursor:pointer">
           <span class="sec-label">${t('show_stats')}</span>
           <input id="chk-stats" type="checkbox" ${s.showStats ? 'checked' : ''}>
         </label>
@@ -437,6 +441,10 @@ export class UI {
         this.act.onSave();
       })
     );
+    r.querySelector('#chk-denoise').addEventListener('change', (e) => {
+      this.state.denoise = e.target.checked;
+      this.act.onDenoiseToggle(this.state.denoise);
+    });
     r.querySelector('#chk-stats').addEventListener('change', (e) => {
       this.state.showStats = e.target.checked;
       r.querySelector('#stats').hidden = !this.state.showStats;

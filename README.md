@@ -1,6 +1,6 @@
-# ห้องแชนเดอเลียร์ 3D (WebGPU Path Tracing)
+# ห้องแชนเดอเลียร์ 3D (WebGPU Path Tracing + Intel OIDN AI Denoiser)
 
-ห้องโชว์แชนเดอเลียร์สไตล์อบอุ่น 3 มิติในเบราว์เซอร์ เรนเดอร์แสงสะท้อนและเงาสมจริงด้วย **GPU Path Tracing** (`three.js` + `three-gpu-pathtracer` บน WebGPU พร้อมโหมดสำรอง WebGL)
+ห้องโชว์แชนเดอเลียร์สไตล์อบอุ่น 3 มิติในเบราว์เซอร์ เรนเดอร์แสงสะท้อนและเงาสมจริงด้วย **GPU Path Tracing** (`three.js` + `three-gpu-pathtracer` บน WebGPU) ผสานตัวลดจุดเม็ดด้วย AI (**Intel Open Image Denoise** ผ่าน `oidn-webgpu`, โฮสต์ไฟล์น้ำหนักเองใน `public/weights/`) พร้อมโหมดสำรอง WebGL
 
 **เปิดดู:** https://aosw001angsana.github.io/komfai/ *(แนะนำ Chrome หรือ Edge รุ่นล่าสุดสำหรับ WebGPU Path Tracing)*
 

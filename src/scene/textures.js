@@ -51,15 +51,15 @@ export class TileTextureSet {
     const [tr, tg, tb] = hexToRgb(color);
     const [gr, gg, gb] = hexToRgb(groutColor);
 
-    const baseRough = finish === 'gloss' ? 28 : finish === 'satin' ? 98 : 185;
-    const groutPx = Math.max(2, Math.round((grout / 0.008) * 9.5));
+    const baseRough = finish === 'gloss' ? 32 : finish === 'satin' ? 92 : 178;
+    const groutPx = Math.max(2, Math.round((grout / 0.008) * 7.5));
 
     // Fill grout background
     dCtx.fillStyle = `rgb(${gr},${gg},${gb})`;
     dCtx.fillRect(0, 0, S, S);
-    bCtx.fillStyle = 'rgb(28,28,28)';
+    bCtx.fillStyle = 'rgb(42,42,42)';
     bCtx.fillRect(0, 0, S, S);
-    rCtx.fillStyle = 'rgb(242,242,242)';
+    rCtx.fillStyle = 'rgb(236,236,236)';
     rCtx.fillRect(0, 0, S, S);
 
     const rand = rng(731);
@@ -68,39 +68,37 @@ export class TileTextureSet {
       const pad = groutPx * 0.5;
       const rx = x + pad, ry = y + pad, rw = Math.max(2, w - groutPx), rh = Math.max(2, h - groutPx);
 
-      // Per-tile handmade tonal & warmth variation
-      const v = (rand() - 0.5) * 34 * handmade;
-      const warm = (rand() - 0.5) * 14 * handmade;
+      // Subtle, authentic artisan ceramic kiln tonal variation (smooth porcelain, never gritty)
+      const v = (rand() - 0.5) * 20 * handmade;
+      const warm = (rand() - 0.5) * 9 * handmade;
       const r = clampByte(tr + v + warm);
       const g = clampByte(tg + v + warm * 0.35);
-      const b = clampByte(tb + v - warm * 0.65);
+      const b = clampByte(tb + v - warm * 0.55);
 
-      // Subtle ceramic glaze edge darkening (handmade kiln pool effect)
       const grad = dCtx.createLinearGradient(rx, ry, rx + rw, ry + rh);
-      const edge = Math.round(12 * handmade);
+      const edge = Math.round(7 * handmade);
       grad.addColorStop(0, `rgb(${clampByte(r - edge)},${clampByte(g - edge)},${clampByte(b - edge)})`);
-      grad.addColorStop(0.22, `rgb(${r},${g},${b})`);
-      grad.addColorStop(0.78, `rgb(${clampByte(r + edge * 0.5)},${clampByte(g + edge * 0.5)},${clampByte(b + edge * 0.5)})`);
-      grad.addColorStop(1, `rgb(${clampByte(r - edge * 0.8)},${clampByte(g - edge * 0.8)},${clampByte(b - edge * 0.8)})`);
+      grad.addColorStop(0.24, `rgb(${r},${g},${b})`);
+      grad.addColorStop(0.76, `rgb(${clampByte(r + edge * 0.45)},${clampByte(g + edge * 0.45)},${clampByte(b + edge * 0.45)})`);
+      grad.addColorStop(1, `rgb(${clampByte(r - edge * 0.65)},${clampByte(g - edge * 0.65)},${clampByte(b - edge * 0.65)})`);
 
       dCtx.fillStyle = grad;
       dCtx.fillRect(rx, ry, rw, rh);
 
-      // Handmade wavy surface pillow in bump map (gives realistic uneven specular catchlights!)
+      // Gentle handmade pillowed ceramic face (subtle specular shimmer across tiles)
       const bGrad = bCtx.createRadialGradient(
-        rx + rw * (0.35 + rand() * 0.3), ry + rh * (0.35 + rand() * 0.3), 2,
+        rx + rw * (0.38 + rand() * 0.24), ry + rh * (0.38 + rand() * 0.24), 2,
         rx + rw * 0.5, ry + rh * 0.5, Math.max(rw, rh) * 0.72
       );
-      const peak = clampByte(226 + (rand() - 0.5) * 26 * handmade);
-      const rim = clampByte(188 - 30 * handmade);
+      const peak = clampByte(226 + (rand() - 0.5) * 16 * handmade);
+      const rim = clampByte(198 - 22 * handmade);
       bGrad.addColorStop(0, `rgb(${peak},${peak},${peak})`);
-      bGrad.addColorStop(0.75, `rgb(${clampByte(peak - 16 * handmade)},${clampByte(peak - 16 * handmade)},${clampByte(peak - 16 * handmade)})`);
+      bGrad.addColorStop(0.78, `rgb(${clampByte(peak - 10 * handmade)},${clampByte(peak - 10 * handmade)},${clampByte(peak - 10 * handmade)})`);
       bGrad.addColorStop(1, `rgb(${rim},${rim},${rim})`);
       bCtx.fillStyle = bGrad;
       bCtx.fillRect(rx, ry, rw, rh);
 
-      // Slight roughness variation across tiles
-      const rv = clampByte(baseRough + (rand() - 0.5) * 24 * handmade);
+      const rv = clampByte(baseRough + (rand() - 0.5) * 16 * handmade);
       rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
       rCtx.fillRect(rx, ry, rw, rh);
     };
@@ -231,32 +229,32 @@ export class FloorTextureSet {
     if (style === 'terrazzo') {
       dCtx.fillStyle = `rgb(${br},${bg},${bb})`;
       dCtx.fillRect(0, 0, S, S);
-      bCtx.fillStyle = 'rgb(160,160,160)';
+      bCtx.fillStyle = 'rgb(165,165,165)';
       bCtx.fillRect(0, 0, S, S);
-      rCtx.fillStyle = 'rgb(148,148,148)';
+      rCtx.fillStyle = 'rgb(112,112,112)';
       rCtx.fillRect(0, 0, S, S);
 
       // Subtle mineral clouding
       for (let i = 0; i < 420; i++) {
-        const x = rand() * S, y = rand() * S, r = 4 + rand() * 24;
-        const d = (rand() - 0.5) * 18;
-        dCtx.fillStyle = `rgba(${clampByte(br + d)},${clampByte(bg + d)},${clampByte(bb + d)},0.25)`;
+        const x = rand() * S, y = rand() * S, r = 5 + rand() * 26;
+        const d = (rand() - 0.5) * 14;
+        dCtx.fillStyle = `rgba(${clampByte(br + d)},${clampByte(bg + d)},${clampByte(bb + d)},0.22)`;
         dCtx.beginPath();
         dCtx.arc(x, y, r, 0, Math.PI * 2);
         dCtx.fill();
       }
 
-      // Subtle natural stone aggregate chips (soft architectural terrazzo, matching reference)
+      // Fine architectural honed-stone terrazzo chips
       const chips = [
-        [clampByte(br + 30), clampByte(bg + 28), clampByte(bb + 24)],
-        [clampByte(br - 24), clampByte(bg - 24), clampByte(bb - 22)],
-        [clampByte(br + 16), clampByte(bg + 12), clampByte(bb + 6)],
-        [clampByte(br - 42), clampByte(bg - 40), clampByte(bb - 38)],
-        [clampByte(br + 44), clampByte(bg + 40), clampByte(bb + 34)],
+        [clampByte(br + 24), clampByte(bg + 22), clampByte(bb + 19)],
+        [clampByte(br - 20), clampByte(bg - 20), clampByte(bb - 18)],
+        [clampByte(br + 14), clampByte(bg + 10), clampByte(bb + 6)],
+        [clampByte(br - 32), clampByte(bg - 30), clampByte(bb - 28)],
+        [clampByte(br + 34), clampByte(bg + 30), clampByte(bb + 26)],
       ];
-      for (let i = 0; i < 820; i++) {
+      for (let i = 0; i < 1100; i++) {
         const cx = rand() * S, cy = rand() * S;
-        const sz = 1.5 + Math.pow(rand(), 2.2) * 6.5;
+        const sz = 1.2 + Math.pow(rand(), 2.4) * 5.2;
         const col = chips[Math.floor(rand() * chips.length)];
         const sides = 4 + Math.floor(rand() * 3);
         const rot = rand() * Math.PI * 2;
@@ -275,21 +273,21 @@ export class FloorTextureSet {
           dCtx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
           dCtx.fill();
           rCtx.closePath();
-          rCtx.fillStyle = 'rgb(112,112,112)';
+          rCtx.fillStyle = 'rgb(88,88,88)';
           rCtx.fill();
         };
         drawChip(0, 0);
-        if (cx < 12) drawChip(S, 0);
-        if (cx > S - 12) drawChip(-S, 0);
-        if (cy < 12) drawChip(0, S);
-        if (cy > S - 12) drawChip(0, -S);
+        if (cx < 10) drawChip(S, 0);
+        if (cx > S - 10) drawChip(-S, 0);
+        if (cy < 10) drawChip(0, S);
+        if (cy > S - 10) drawChip(0, -S);
       }
 
-      // Large subtle architectural floor slab seams (2x2 slabs per tile)
-      dCtx.strokeStyle = `rgba(${clampByte(br - 40)},${clampByte(bg - 40)},${clampByte(bb - 40)},0.45)`;
-      dCtx.lineWidth = 2;
-      bCtx.strokeStyle = 'rgb(70,70,70)';
-      bCtx.lineWidth = 3;
+      // Crisp architectural large-format floor slab joints
+      dCtx.strokeStyle = `rgba(${clampByte(br - 32)},${clampByte(bg - 32)},${clampByte(bb - 32)},0.40)`;
+      dCtx.lineWidth = 1.5;
+      bCtx.strokeStyle = 'rgb(95,95,95)';
+      bCtx.lineWidth = 2;
       [0, S / 2].forEach((p) => {
         dCtx.beginPath(); dCtx.moveTo(p, 0); dCtx.lineTo(p, S); dCtx.stroke();
         dCtx.beginPath(); dCtx.moveTo(0, p); dCtx.lineTo(S, p); dCtx.stroke();
@@ -299,7 +297,7 @@ export class FloorTextureSet {
 
       [this.map, this.bumpMap, this.roughnessMap].forEach((t) => {
         t.rotation = 0;
-        t.repeat.set(3.0, 3.2);
+        t.repeat.set(3.2, 3.4);
       });
     } else {
       // Oak Herringbone Parquet Floor
