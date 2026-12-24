@@ -1,6 +1,6 @@
 import { DEFAULT_MATERIALS } from './scene/palette.js';
 
-const STORAGE_KEY = 'luxedelier-3d-showroom-v7';
+const STORAGE_KEY = 'luxedelier-3d-showroom-v8';
 
 export function defaultState() {
   return {
@@ -14,13 +14,13 @@ export function defaultState() {
     quality: 'auto',
     denoise: false, // Optional SSGI (off by default for locked 60 FPS)
     showStats: true,
-    compass: 125,
-    exposure: -0.15,
+    compass: 175,
+    exposure: 0.04,
     eyeLevel: 1.70,
     fov: 62,
     view: 'room',
-    time: 16.0, // warm golden afternoon showroom light (highlights golden cove LEDs + sparkling crystals!)
-    clouds: 0.22,
+    time: 15.1, // bright sunny afternoon sunbeams streaming diagonally through casement windows!
+    clouds: 0.14,
     playing: false,
     floorStyle: 'marble', // marble | terrazzo | oak
     fixture: {

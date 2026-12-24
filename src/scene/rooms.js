@@ -1,5 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { TileTextureSet, FloorTextureSet, MarbleTexture, createPlasterBump } from './textures.js';
+import {
+  TileTextureSet,
+  FloorTextureSet,
+  MarbleTexture,
+  createPlasterBump,
+  createCalacattaFloorTextures,
+  createWovenBump,
+} from './textures.js';
 import { DEFAULT_MATERIALS, METALS } from './palette.js';
 import { createOutdoorGarden } from './garden.js';
 import { createLivingFurniture, createStaircaseFurniture } from './furniture.js';
@@ -18,7 +25,7 @@ export const ROOM_SPECS = {
       room:       { pos: [0.0, 1.72, 3.48],   yaw: 0.0,   pitch: 0.21 },
       chandelier: { pos: [1.55, 3.65, 1.65],  yaw: 0.68,  pitch: 0.14 },
       balcony:    { pos: [-1.85, 4.45, -1.65], yaw: -2.42, pitch: -0.16 },
-      window:     { pos: [1.35, 1.82, 0.95],  yaw: 1.05,  pitch: 0.04 },
+      window:     { pos: [0.55, 1.78, 1.18],  yaw: 1.06,  pitch: 0.04 },
     },
   },
   living: {
@@ -155,7 +162,9 @@ export function createRoomsManager() {
   const floorTex = new FloorTextureSet();
   const marbleTex = new MarbleTexture();
   const plasterBump = createPlasterBump();
-  const inlayTex = createLuxuryInlayFloorTexture('#ede9e0', '#234a37');
+  const wovenBump = createWovenBump();
+  const calacatta = createCalacattaFloorTextures('#f1ede5');
+  const inlayTex = createLuxuryInlayFloorTexture('#ede9e0', '#1e4231');
   const artTex1 = createGalleryArtTexture(0);
   const artTex2 = createGalleryArtTexture(1);
 
@@ -163,40 +172,69 @@ export function createRoomsManager() {
   floorTex.update('#d9d2c5', 'terrazzo');
   marbleTex.update('#eeeae2', 0.48);
 
-  // Shared customizable architectural materials across both luxury rooms
+  // Shared customizable photorealistic architectural materials across both luxury rooms
   const mats = {
     wall: new THREE.MeshStandardMaterial({
-      color: '#dfd6c7',
+      color: '#e5ddd0',
       roughness: 0.86,
       bumpMap: plasterBump,
       bumpScale: 0.005,
     }),
     nicheBack: new THREE.MeshStandardMaterial({
-      color: '#d4cab9',
+      color: '#d8cfc0',
       roughness: 0.88,
     }),
-    trim: new THREE.MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.34 }),
-    ceiling: new THREE.MeshStandardMaterial({ color: '#f0ebe1', roughness: 0.90 }),
-    floor: new THREE.MeshStandardMaterial({
+    trim: new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: 0.30 }),
+    ceiling: new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.90 }),
+    floor: new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
-      map: marbleTex.map,
-      roughness: 0.14,
-      metalness: 0.05,
+      map: calacatta.map,
+      roughnessMap: calacatta.roughnessMap,
+      roughness: 0.85,
+      metalness: 0.04,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.14,
     }),
-    inlayFloor: new THREE.MeshStandardMaterial({
+    inlayFloor: new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       map: inlayTex,
-      roughness: 0.16,
+      roughnessMap: calacatta.roughnessMap,
+      roughness: 0.88,
       metalness: 0.04,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.16,
     }),
     metal: new THREE.MeshStandardMaterial({
       color: METALS.brass.color,
       metalness: METALS.brass.metalness,
       roughness: METALS.brass.roughness,
     }),
-    iron: new THREE.MeshStandardMaterial({ color: '#1b1a1d', metalness: 0.72, roughness: 0.32 }),
-    wood: new THREE.MeshStandardMaterial({ color: '#452819', roughness: 0.36 }),
-    curtain: new THREE.MeshStandardMaterial({ color: '#cfc0af', roughness: 0.92, side: THREE.DoubleSide }),
+    iron: new THREE.MeshStandardMaterial({ color: '#1b1a1d', metalness: 0.72, roughness: 0.30 }),
+    wood: new THREE.MeshStandardMaterial({ color: '#452819', roughness: 0.34 }),
+    curtain: new THREE.MeshPhysicalMaterial({
+      color: '#d5c7b7',
+      roughness: 0.88,
+      sheen: 0.45,
+      sheenRoughness: 0.70,
+      bumpMap: wovenBump,
+      bumpScale: 0.007,
+      side: THREE.DoubleSide,
+    }),
+    sheerVoile: new THREE.MeshPhysicalMaterial({
+      color: '#fcfaf5',
+      roughness: 0.90,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+    }),
+    windowGlass: new THREE.MeshBasicMaterial({
+      color: '#f2f8ff',
+      transparent: true,
+      opacity: 0.035,
+      depthWrite: false,
+    }),
+    sillCup: new THREE.MeshPhysicalMaterial({ color: '#9cc4bd', roughness: 0.18, clearcoat: 0.7 }),
+    sillVase: new THREE.MeshStandardMaterial({ color: '#dfb893', roughness: 0.48 }),
     coveLed: new THREE.MeshStandardMaterial({
       color: '#fff6de',
       emissive: new THREE.Color('#ffbe5e'),
@@ -209,13 +247,13 @@ export function createRoomsManager() {
       emissiveIntensity: 0.55,
       roughness: 0.85,
     }),
-    frame: new THREE.MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.36 }),
+    frame: new THREE.MeshStandardMaterial({ color: '#f8f6f1', roughness: 0.26 }),
     door: new THREE.MeshStandardMaterial({ color: DEFAULT_MATERIALS.door, roughness: 0.45 }),
-    doorGlass: new THREE.MeshStandardMaterial({ color: '#394046', roughness: 0.18, metalness: 0.28 }),
-    bronze: new THREE.MeshStandardMaterial({ color: '#61432a', metalness: 0.68, roughness: 0.32 }),
-    darkFluted: new THREE.MeshStandardMaterial({ color: '#242629', roughness: 0.44, metalness: 0.18 }),
-    darkWood: new THREE.MeshStandardMaterial({ color: '#2e1d14', roughness: 0.34 }),
-    ceramic: new THREE.MeshStandardMaterial({ color: '#ebe4d8', roughness: 0.32 }),
+    doorGlass: new THREE.MeshPhysicalMaterial({ color: '#343b42', roughness: 0.12, metalness: 0.35, clearcoat: 0.8 }),
+    bronze: new THREE.MeshStandardMaterial({ color: '#61432a', metalness: 0.70, roughness: 0.28 }),
+    darkFluted: new THREE.MeshStandardMaterial({ color: '#222427', roughness: 0.42, metalness: 0.18 }),
+    darkWood: new THREE.MeshStandardMaterial({ color: '#2e1d14', roughness: 0.32 }),
+    ceramic: new THREE.MeshPhysicalMaterial({ color: '#efe9de', roughness: 0.26, clearcoat: 0.4 }),
     art1: new THREE.MeshStandardMaterial({ map: artTex1, roughness: 0.62 }),
     art2: new THREE.MeshStandardMaterial({ map: artTex2, roughness: 0.62 }),
   };
@@ -259,12 +297,29 @@ export function createRoomsManager() {
     leftWall.castShadow = true; leftWall.receiveShadow = true;
     stairRoom.add(leftWall);
 
-    // Window mullions
-    const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.85, 0.07), mats.frame);
-    lFrame.position.set(-hw - 0.12, 3.25, -0.8);
-    const lMid = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.6), mats.frame);
-    lMid.position.set(-hw - 0.12, 2.75, -0.8);
-    stairRoom.add(lFrame, lMid);
+    // Real architectural white-timber casement mullions, marble sill & brass latch on Room 1 left arched window!
+    const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.11, 4.85, 0.085), mats.frame);
+    lFrame.position.set(-hw - 0.14, 3.25, -0.8); lFrame.castShadow = true;
+    const lMid = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 2.6), mats.frame);
+    lMid.position.set(-hw - 0.14, 2.75, -0.8); lMid.castShadow = true;
+    const lTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 2.6), mats.frame);
+    lTop.position.set(-hw - 0.14, 4.45, -0.8); lTop.castShadow = true;
+    const lSill = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, 2.84), mats.frame);
+    lSill.position.set(-hw - 0.10, 0.85, -0.8); lSill.castShadow = true; lSill.receiveShadow = true;
+    const lLatch = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.024), mats.metal);
+    lLatch.position.set(-hw - 0.08, 2.62, -0.8);
+    const lGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 4.8), mats.windowGlass);
+    lGlass.rotation.y = Math.PI / 2; lGlass.position.set(-hw - 0.15, 3.25, -0.8);
+    stairRoom.add(lFrame, lMid, lTop, lSill, lLatch, lGlass);
+
+    // Recessed warm pin-spot downlights arrayed neatly across Room 1 ceiling soffit (matching Photo #2!)
+    [[-2.5, -1.6], [-1.2, -1.6], [1.2, -1.6], [2.5, -1.6], [-2.5, 1.2], [2.5, 1.2]].forEach(([dx, dz]) => {
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16), mats.trim);
+      bezel.position.set(dx, h - 0.06, dz);
+      const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.024, 12), mats.coveLed);
+      spot.position.set(dx, h - 0.063, dz);
+      stairRoom.add(bezel, spot);
+    });
 
     // Daylight Window Portal Light
     const p1 = new THREE.RectAreaLight('#eef4ff', 1.8, 2.5, 4.2);
@@ -550,6 +605,15 @@ export function createRoomsManager() {
       archRim.position.set(nx, 3.25, -hd + 0.12);
       livingRoom.add(nBack, nArchFill, nGlow, archRim);
 
+      // Classical scalloped shell radiating flutes inside the arched niche crown (signature detail of Photo #1!)
+      for (let r = 1; r <= 7; r++) {
+        const ang = (r / 8) * Math.PI;
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.024, 0.50, 6), mats.trim);
+        rib.position.set(nx + Math.cos(ang) * 0.25, 3.26 + Math.sin(ang) * 0.25, -hd + 0.07);
+        rib.rotation.z = ang - Math.PI / 2;
+        livingRoom.add(rib);
+      }
+
       [1.05, 1.72, 2.38, 3.04].forEach((sy, si) => {
         const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.042, 0.26), mats.trim);
         shelf.position.set(nx, sy, -hd + 0.14);
@@ -597,12 +661,12 @@ export function createRoomsManager() {
     livingRoom.add(dKnob);
     addMoldingBox(livingRoom, 1.85, 3.45, -hd + 0.02, 0.96, 1.05, 0.03, mats.trim);
 
-    // Tall Side Walls with Real Window Openings & Floor-to-Ceiling Sheer Draped Curtains
+    // Tall Side Walls with Real White-Timber Multi-Pane Casement Windows (Bathroom3d style!), Marble Sills & Drapes!
     const buildSideWindowWall = (xPos, rotY, flipPortal) => {
       const sh = new THREE.Shape();
       sh.moveTo(-hd - 0.2, 0); sh.lineTo(hd + 0.2, 0); sh.lineTo(hd + 0.2, h); sh.lineTo(-hd - 0.2, h); sh.closePath();
       const h1 = new THREE.Path();
-      h1.moveTo(-1.65, 0.36); h1.lineTo(1.75, 0.36); h1.lineTo(1.75, h - 0.30); h1.lineTo(-1.65, h - 0.30); h1.closePath();
+      h1.moveTo(-1.65, 0.62); h1.lineTo(1.75, 0.62); h1.lineTo(1.75, h - 0.36); h1.lineTo(-1.65, h - 0.36); h1.closePath();
       sh.holes.push(h1);
       const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.28, bevelEnabled: false }), mats.wall);
       mesh.rotation.y = rotY;
@@ -610,22 +674,89 @@ export function createRoomsManager() {
       mesh.castShadow = true; mesh.receiveShadow = true;
       livingRoom.add(mesh);
 
-      const cGeo = new THREE.PlaneGeometry(0.92, h - 0.12, 16, 2);
+      // Architectural white-timber double casement window frame, glazing bars, brass latch & wide beveled sill!
+      const wCenterZ = flipPortal ? 0.05 : -0.05;
+      const wSpan = 3.40;
+      const wBot = 0.62;
+      const wTop = h - 0.36;
+      const wH = wTop - wBot;
+      const wMidY = (wBot + wTop) * 0.5;
+      const frameX = flipPortal ? xPos - 0.14 : xPos + 0.14;
+      const innerX = flipPortal ? xPos - 0.24 : xPos + 0.24;
+
+      const winGroup = new THREE.Group();
+      // Perimeter white wooden window casing
+      const topC = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, wSpan + 0.06), mats.frame);
+      topC.position.set(frameX, wTop - 0.04, wCenterZ); topC.castShadow = true;
+      const botC = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, wSpan + 0.06), mats.frame);
+      botC.position.set(frameX, wBot + 0.04, wCenterZ); botC.castShadow = true;
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.14, wH, 0.09), mats.frame);
+      sL.position.set(frameX, wMidY, wCenterZ - wSpan * 0.5 + 0.04); sL.castShadow = true;
+      const sR = sL.clone(); sR.position.z = wCenterZ + wSpan * 0.5 - 0.04;
+      // Central vertical casement mullion + two horizontal glazing transoms (cast crisp sunbeam grid!)
+      const cMul = new THREE.Mesh(new THREE.BoxGeometry(0.12, wH, 0.095), mats.frame);
+      cMul.position.set(frameX, wMidY, wCenterZ); cMul.castShadow = true;
+      const hBar1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, wSpan), mats.frame);
+      hBar1.position.set(frameX, wBot + wH * 0.44, wCenterZ); hBar1.castShadow = true;
+      const hBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, wSpan), mats.frame);
+      hBar2.position.set(frameX, wBot + wH * 0.78, wCenterZ); hBar2.castShadow = true;
+      // Gleaming brass window latch handle on center mullion (signature Bathroom3d detail!)
+      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.024), mats.metal);
+      latch.position.set(innerX + (flipPortal ? 0.06 : -0.06), wBot + wH * 0.44 - 0.04, wCenterZ);
+      // Wide white beveled window sill + tiny sunlit ceramic vessels on sill!
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, wSpan + 0.26), mats.frame);
+      sill.position.set(frameX + (flipPortal ? -0.08 : 0.08), wBot + 0.01, wCenterZ);
+      sill.castShadow = true; sill.receiveShadow = true;
+      // Subtle glossy glass pane
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(wSpan - 0.1, wH - 0.1), mats.windowGlass);
+      glass.rotation.y = rotY;
+      glass.position.set(frameX, wMidY, wCenterZ);
+
+      // Sunlit mini ceramic mug & terracotta bud vase resting on window sill (like Bathroom3d!)
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.085, 16), mats.sillCup);
+      cup.position.set(innerX + (flipPortal ? -0.02 : 0.02), wBot + 0.08, wCenterZ - 0.85); cup.castShadow = true;
+      const budVase = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), mats.sillVase);
+      budVase.scale.set(1, 1.3, 1);
+      budVase.position.set(innerX + (flipPortal ? -0.02 : 0.02), wBot + 0.125, wCenterZ + 0.92); budVase.castShadow = true;
+
+      winGroup.add(topC, botC, sL, sR, cMul, hBar1, hBar2, latch, sill, glass, cup, budVase);
+      livingRoom.add(winGroup);
+
+      // Floor-to-ceiling S-fold pleated taupe drapes + brushed-brass curtain rod + soft sheer voile panels
+      const cGeo = new THREE.PlaneGeometry(0.95, h - 0.14, 24, 2);
       const pos = cGeo.attributes.position;
-      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 20) * 0.045);
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i);
+        pos.setZ(i, Math.sin(px * 22) * 0.048 + Math.sin(px * 44) * 0.012);
+      }
       cGeo.computeVertexNormals();
 
-      const cPosZ = flipPortal ? [-1.85, 1.98] : [-1.98, 1.85];
+      const cPosZ = flipPortal ? [-1.92, 2.02] : [-2.02, 1.92];
       cPosZ.forEach((cz) => {
         const curt = new THREE.Mesh(cGeo, mats.curtain);
         curt.rotation.y = rotY;
-        curt.position.set(xPos + (flipPortal ? -0.36 : 0.36), (h - 0.12) / 2, cz);
+        curt.position.set(xPos + (flipPortal ? -0.37 : 0.37), (h - 0.14) / 2, cz);
+        curt.castShadow = true; curt.receiveShadow = true;
         livingRoom.add(curt);
       });
+      // Soft sheer inner voile panels framing edges of the window
+      const sheerGeo = new THREE.PlaneGeometry(0.65, h - 0.18, 12, 2);
+      const sPosZ = flipPortal ? [-1.38, 1.48] : [-1.48, 1.38];
+      sPosZ.forEach((sz) => {
+        const shMesh = new THREE.Mesh(sheerGeo, mats.sheerVoile);
+        shMesh.rotation.y = rotY;
+        shMesh.position.set(xPos + (flipPortal ? -0.33 : 0.33), (h - 0.18) / 2, sz);
+        livingRoom.add(shMesh);
+      });
+      // Brushed-brass curtain pole across top of window
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 4.9, 10), mats.metal);
+      pole.rotation.x = Math.PI / 2;
+      pole.position.set(xPos + (flipPortal ? -0.37 : 0.37), h - 0.12, wCenterZ);
+      livingRoom.add(pole);
 
-      const portal = new THREE.RectAreaLight('#eef4ff', 1.65, 2.8, h - 0.8);
-      portal.position.set(xPos + (flipPortal ? -0.35 : 0.35), h * 0.52, 0.05);
-      portal.lookAt(0, h * 0.42, 0.05);
+      const portal = new THREE.RectAreaLight('#f4f8ff', 2.4, 3.2, wH);
+      portal.position.set(xPos + (flipPortal ? -0.35 : 0.35), wMidY, wCenterZ);
+      portal.lookAt(0, wMidY - 0.35, wCenterZ);
       livingRoom.add(portal);
       windowPortals.push(portal);
     };
@@ -720,11 +851,11 @@ export function createRoomsManager() {
   }
   root.add(livingRoom);
 
-  // Mount lush sunlit European villa garden outside BOTH rooms' windows!
-  const garden = createOutdoorGarden();
-  root.add(garden);
+  // Mount photorealistic 360° sunlit countryside vista outside BOTH rooms' windows!
+  const outdoorVista = createOutdoorGarden();
+  root.add(outdoorVista.group);
 
-  // Mount luxury interior furnishings matching BOTH reference photos (toggleable!)
+  // Mount photorealistic luxury interior furnishings matching BOTH reference photos (toggleable!)
   const stairFurniture = createStaircaseFurniture(mats);
   stairRoom.add(stairFurniture);
   const livingFurniture = createLivingFurniture(mats);
@@ -737,6 +868,10 @@ export function createRoomsManager() {
   function setShowFurniture(visible) {
     stairFurniture.visible = visible;
     livingFurniture.visible = visible;
+  }
+
+  function setVistaTime(elevDeg, clouds) {
+    outdoorVista.setTimeOfDay(elevDeg, clouds);
   }
 
   function setRoom(id) {
@@ -779,15 +914,18 @@ export function createRoomsManager() {
     if (fKey !== lastFloorKey) {
       lastFloorKey = fKey;
       if (floorStyle === 'marble') {
-        marbleTex.update(mState.floor, 0.48);
-        mats.floor.map = marbleTex.map;
-        mats.floor.roughness = 0.14;
+        mats.floor.map = calacatta.map;
+        mats.floor.roughnessMap = calacatta.roughnessMap;
+        mats.floor.roughness = 0.85;
         mats.inlayFloor.map = inlayTex;
+        mats.inlayFloor.roughnessMap = calacatta.roughnessMap;
       } else {
         floorTex.update(mState.floor, floorStyle);
         mats.floor.map = floorTex.map;
-        mats.floor.roughness = floorStyle === 'oak' ? 0.42 : 0.35;
+        mats.floor.roughnessMap = floorTex.roughnessMap;
+        mats.floor.roughness = floorStyle === 'oak' ? 0.55 : 0.45;
         mats.inlayFloor.map = floorTex.map;
+        mats.inlayFloor.roughnessMap = floorTex.roughnessMap;
       }
       mats.floor.needsUpdate = true;
       mats.inlayFloor.needsUpdate = true;
@@ -800,6 +938,7 @@ export function createRoomsManager() {
     getActiveSpec: () => ROOM_SPECS[activeRoomId],
     setRoom,
     setShowFurniture,
+    setVistaTime,
     setCoveLight,
     setPortalDaylight,
     applyMaterials,

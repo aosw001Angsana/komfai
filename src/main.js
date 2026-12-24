@@ -245,23 +245,29 @@ async function boot() {
   const sky = new SkySystem();
   scene.add(sky.mesh);
 
-  // Directional Sun / Moon shining across garden & through mansion windows
-  const sunLight = new THREE.DirectionalLight('#ffdcb0', 3.6);
+  // Directional Sun / Moon shining crisp mullion sunbeams through mansion casement windows!
+  // shadowMap.autoUpdate = false -> razor-sharp 2048² sun shadows at 0 ms/frame overhead!
+  const sunLight = new THREE.DirectionalLight('#fff0d6', 5.2);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.left = -6.5;
   sunLight.shadow.camera.right = 6.5;
   sunLight.shadow.camera.top = 6.5;
   sunLight.shadow.camera.bottom = -3.5;
   sunLight.shadow.camera.near = 1.5;
   sunLight.shadow.camera.far = 32.0;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.03;
-  sunLight.shadow.radius = 3.5;
-  sunLight.target.position.set(0, 1.2, 0);
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.025;
+  sunLight.shadow.radius = 2.5;
+  sunLight.target.position.set(0, 1.3, 0);
   scene.add(sunLight, sunLight.target);
 
-  const hemiLight = new THREE.HemisphereLight('#dce9fa', '#665445', 0.32);
+  // Real-time simulated sunlit floor GI bounce light (warm sunlit glow bouncing off marble floor onto furniture & ceiling!)
+  const sunBounceLight = new THREE.PointLight('#fff1d9', 6.0, 14, 1.4);
+  sunBounceLight.position.set(1.8, 0.85, 0.4);
+  scene.add(sunBounceLight);
+
+  const hemiLight = new THREE.HemisphereLight('#e8f2ff', '#7d6c5a', 0.30);
   scene.add(hemiLight);
 
   let lastDay = 0.85;
@@ -270,10 +276,10 @@ async function boot() {
   const syncAmbient = () => {
     const mainBr = state.lamps.main.on ? state.lamps.main.brightness : 0;
     const coveBr = state.lamps.cove.on ? state.lamps.cove.brightness : 0;
-    const indoor = mainBr * 0.10 + coveBr * 0.08;
-    hemiLight.groundColor.set(lastDay > 0.25 ? '#6e5c4c' : indoor > 0.02 ? '#543e2a' : '#141216');
-    hemiLight.intensity = 0.03 + lastDay * 0.26 * lastCloudDim + indoor;
-    scene.environmentIntensity = Math.max(0.06, sky.envIntensity * 0.85 + indoor * 1.1);
+    const indoor = mainBr * 0.09 + coveBr * 0.07;
+    hemiLight.groundColor.set(lastDay > 0.25 ? '#7c6a58' : indoor > 0.02 ? '#543e2a' : '#141216');
+    hemiLight.intensity = 0.03 + lastDay * 0.24 * lastCloudDim + indoor;
+    scene.environmentIntensity = Math.max(0.06, sky.envIntensity * 1.15 + indoor * 1.15);
   };
 
   const applySky = () => {
@@ -283,13 +289,23 @@ async function boot() {
 
     sunLight.position.copy(sky.sunDir).multiplyScalar(18);
     sunLight.color.copy(sky.sunColor);
-    sunLight.intensity = sky.sunIntensity * 0.85;
+    sunLight.intensity = sky.sunIntensity * 1.25;
+
+    // Position warm floor GI bounce opposite the incoming sun azimuth
+    sunBounceLight.position.set(
+      THREE.MathUtils.clamp(-sky.sunDir.x * 2.2, -2.6, 2.6),
+      0.85,
+      THREE.MathUtils.clamp(-sky.sunDir.z * 1.6, -1.8, 1.8)
+    );
+    sunBounceLight.color.copy(sky.sunColor).lerp(new THREE.Color('#fff6e6'), 0.45);
+    sunBounceLight.intensity = lastDay * lastCloudDim * (1.0 - state.clouds * 0.45) * 6.5;
 
     const portalCol = new THREE.Color('#182442').lerp(
-      sky.sunColor.clone().lerp(new THREE.Color('#eef5ff'), 0.65),
+      sky.sunColor.clone().lerp(new THREE.Color('#f2f7ff'), 0.65),
       lastDay
     );
-    rooms.setPortalDaylight(portalCol, 0.04 + lastDay * 2.1 * lastCloudDim);
+    rooms.setPortalDaylight(portalCol, 0.04 + lastDay * 2.8 * lastCloudDim);
+    rooms.setVistaTime(sol.elevDeg, state.clouds);
     hemiLight.color.copy(portalCol);
 
     syncAmbient();

@@ -455,3 +455,124 @@ export function createWovenBump() {
   tex.repeat.set(8, 8);
   return tex;
 }
+
+// ── Photorealistic Diamond-Tufted Velvet Bump & Micro-Nap Roughness ────────
+export function createTuftedVelvetBump() {
+  const S = 256;
+  const [c, ctx] = makeCanvas(S, S);
+  const rand = rng(4491);
+  ctx.fillStyle = 'rgb(195,195,195)';
+  ctx.fillRect(0, 0, S, S);
+
+  // Soft diamond Chesterfield tufting pleats + button dimples
+  const step = 64;
+  for (let row = -1; row <= 5; row++) {
+    for (let col = -1; col <= 5; col++) {
+      const cx = col * step + (row & 1 ? step * 0.5 : 0);
+      const cy = row * (step * 0.68);
+      // Soft pillowed diamond swell around button
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, step * 0.52);
+      grad.addColorStop(0.0, 'rgb(36,36,36)');
+      grad.addColorStop(0.18, 'rgb(96,96,96)');
+      grad.addColorStop(0.55, 'rgb(188,188,188)');
+      grad.addColorStop(1.0, 'rgb(225,225,225)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, step * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle diagonal tuck creases connecting neighboring tuft buttons
+      ctx.strokeStyle = 'rgba(110,110,110,0.32)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy); ctx.lineTo(cx + step * 0.5, cy + step * 0.68);
+      ctx.moveTo(cx, cy); ctx.lineTo(cx - step * 0.5, cy + step * 0.68);
+      ctx.stroke();
+    }
+  }
+
+  // Fine velvet nap micro-grain
+  const img = ctx.getImageData(0, 0, S, S);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (rand() - 0.5) * 14;
+    img.data[i] = clampByte(img.data[i] + n);
+    img.data[i + 1] = clampByte(img.data[i + 1] + n);
+    img.data[i + 2] = clampByte(img.data[i + 2] + n);
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3.5, 1.8);
+  return tex;
+}
+
+// ── High-Resolution Polished Calacatta Marble Floor Texture + Roughness ────
+export function createCalacattaFloorTextures(baseHex = '#f1ede5') {
+  const S = 1024;
+  const [diffC, dCtx] = makeCanvas(S, S);
+  const [roughC, rCtx] = makeCanvas(S, S);
+  const rand = rng(8821);
+  const [br, bg, bb] = hexToRgb(baseHex);
+
+  dCtx.fillStyle = `rgb(${br},${bg},${bb})`;
+  dCtx.fillRect(0, 0, S, S);
+  rCtx.fillStyle = 'rgb(34,34,34)'; // high gloss polished marble (~0.13 roughness)
+  rCtx.fillRect(0, 0, S, S);
+
+  // Soft warm cloudy mineral pools
+  for (let i = 0; i < 65; i++) {
+    const x = rand() * S, y = rand() * S, rad = 45 + rand() * 140;
+    const rg = dCtx.createRadialGradient(x, y, 5, x, y, rad);
+    const warm = rand() > 0.4;
+    rg.addColorStop(0, warm ? 'rgba(218,205,184,0.16)' : 'rgba(182,178,170,0.12)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    dCtx.fillStyle = rg;
+    dCtx.beginPath(); dCtx.arc(x, y, rad, 0, Math.PI * 2); dCtx.fill();
+  }
+
+  // Natural branching Calacatta gold & soft grey marble veins
+  for (let i = 0; i < 36; i++) {
+    let x = rand() * S, y = 0;
+    const isGold = rand() > 0.55;
+    dCtx.beginPath(); dCtx.moveTo(x, y);
+    rCtx.beginPath(); rCtx.moveTo(x, y);
+    dCtx.strokeStyle = isGold
+      ? `rgba(176,149,106,${0.10 + rand() * 0.14})`
+      : `rgba(135,130,122,${0.09 + rand() * 0.15})`;
+    rCtx.strokeStyle = 'rgba(78,78,78,0.45)';
+    const lw = 0.8 + rand() * 3.8;
+    dCtx.lineWidth = lw; rCtx.lineWidth = lw * 1.4;
+    for (let k = 0; k < 18; k++) {
+      x += (rand() - 0.42) * 72;
+      y += S / 17;
+      dCtx.lineTo(x, y);
+      rCtx.lineTo(x, y);
+    }
+    dCtx.stroke();
+    rCtx.stroke();
+  }
+
+  // Subtle architectural large-format marble slab joints (4×4 grid)
+  dCtx.strokeStyle = 'rgba(155,148,136,0.22)';
+  dCtx.lineWidth = 1.5;
+  rCtx.strokeStyle = 'rgb(165,165,165)';
+  rCtx.lineWidth = 2.5;
+  for (let i = 0; i <= 4; i++) {
+    const p = (i / 4) * S;
+    dCtx.beginPath(); dCtx.moveTo(p, 0); dCtx.lineTo(p, S); dCtx.stroke();
+    dCtx.beginPath(); dCtx.moveTo(0, p); dCtx.lineTo(S, p); dCtx.stroke();
+    rCtx.beginPath(); rCtx.moveTo(p, 0); rCtx.lineTo(p, S); rCtx.stroke();
+    rCtx.beginPath(); rCtx.moveTo(0, p); rCtx.lineTo(S, p); rCtx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(diffC);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(roughC);
+  [map, roughnessMap].forEach((t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2.2, 2.2);
+    t.anisotropy = 8;
+  });
+  return { map, roughnessMap };
+}

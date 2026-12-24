@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createWovenBump, createTuftedVelvetBump, createWoodGrainTexture } from './textures.js';
 
 function prep(geo, mat4) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -14,31 +15,60 @@ function prep(geo, mat4) {
   return g;
 }
 
-// Procedural monochrome botanical art canvas (matching Room 2 left upper wall artwork!)
+// Sculpted square pinched-corner luxury cushion geometry (plush center + realistic pinched seams & corner ears!)
+function createSculptedPillowGeo(w = 0.42, h = 0.40, d = 0.16) {
+  const g = new THREE.BoxGeometry(w, h, d, 12, 12, 4);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = x / (w * 0.5); // -1..1
+    const ny = y / (h * 0.5); // -1..1
+    // Soft plump inflation at center, pinched thin along outer seam edges
+    const bulge = Math.cos(nx * Math.PI * 0.48) * Math.cos(ny * Math.PI * 0.48);
+    const seamPinch = 0.14 + 0.96 * Math.pow(Math.max(0, bulge), 0.72);
+    z *= seamPinch;
+    // Slight inward pull along middle of edges -> authentic soft tailored pillow corner ears
+    const edgePull = 1.0 - 0.055 * (1 - nx * nx) * (ny * ny) - 0.055 * (1 - ny * ny) * (nx * nx);
+    x *= edgePull;
+    y *= edgePull;
+    // Gentle organic slump crease across center
+    z += Math.sin(nx * 2.2) * 0.008 * bulge;
+    pos.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+// Procedural monochrome botanical etching canvas (Room 2 left upper wall artwork, photo #1)
 function createMonochromeArtTexture() {
   const c = document.createElement('canvas');
-  c.width = 320; c.height = 240;
+  c.width = 512; c.height = 384;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#ece9e2';
-  ctx.fillRect(0, 0, 320, 240);
-  ctx.strokeStyle = '#242424';
-  ctx.fillStyle = '#2d2d2d';
-  // Delicate ink botanical etching (palm fronds & classical garden pavilion lines)
+  ctx.fillStyle = '#f0ede6';
+  ctx.fillRect(0, 0, 512, 384);
+  // Subtle cream gallery mat border
+  ctx.strokeStyle = 'rgba(40,38,35,0.22)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24, 24, 464, 336);
+
+  ctx.strokeStyle = '#1f1f1f';
+  ctx.fillStyle = '#262626';
   let s = 3321;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  for (let i = 0; i < 18; i++) {
-    const bx = 40 + rnd() * 240, by = 180 + rnd() * 45;
+  // Delicate ink botanical etching (palm fronds, cypress silhouettes & garden balustrade)
+  for (let i = 0; i < 26; i++) {
+    const bx = 56 + rnd() * 400, by = 320 + rnd() * 30;
     ctx.beginPath();
     ctx.moveTo(bx, by);
-    const tx = bx + (rnd() - 0.5) * 90, ty = 40 + rnd() * 110;
-    ctx.quadraticCurveTo((bx + tx) / 2, ty + 30, tx, ty);
-    ctx.lineWidth = 1.2 + rnd() * 1.4;
+    const tx = bx + (rnd() - 0.5) * 140, ty = 55 + rnd() * 160;
+    ctx.quadraticCurveTo((bx + tx) / 2, ty + 45, tx, ty);
+    ctx.lineWidth = 1.2 + rnd() * 1.6;
     ctx.stroke();
-    for (let l = 0; l < 10; l++) {
-      const u = 0.25 + (l / 10) * 0.72;
+    for (let l = 0; l < 12; l++) {
+      const u = 0.22 + (l / 12) * 0.74;
       const lx = bx + (tx - bx) * u, ly = by + (ty - by) * u;
       ctx.beginPath();
-      ctx.ellipse(lx + (l % 2 ? 9 : -9), ly, 12, 3.5, (l % 2 ? 0.5 : -0.5), 0, Math.PI * 2);
+      ctx.ellipse(lx + (l % 2 ? 12 : -12), ly, 16, 4.2, (l % 2 ? 0.55 : -0.55), 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -47,26 +77,26 @@ function createMonochromeArtTexture() {
   return tex;
 }
 
-// Procedural warm classical European arched wall mural (matching Room 1 upper-left mural!)
+// Procedural warm classical European arched wall mural (Room 1 upper-left mural, photo #2)
 function createArchedMuralTexture() {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 384;
+  c.width = 384; c.height = 512;
   const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, 384);
-  g.addColorStop(0, '#624831');
-  g.addColorStop(0.45, '#b68955');
-  g.addColorStop(0.75, '#8f6841');
-  g.addColorStop(1, '#5b4029');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#5a432c');
+  g.addColorStop(0.42, '#ba8e5a');
+  g.addColorStop(0.75, '#8c653e');
+  g.addColorStop(1, '#4f3823');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 256, 384);
+  ctx.fillRect(0, 0, 384, 512);
   [
-    ['#d9b17b', 128, 120, 95],
-    ['#54663b', 55, 110, 75],
-    ['#e6c79c', 142, 220, 82],
-    ['#b3684c', 96, 265, 58],
-    ['#d4a26a', 175, 290, 62],
+    ['#e0ba82', 192, 160, 140],
+    ['#4f6336', 85, 145, 110],
+    ['#ebd0a4', 215, 290, 120],
+    ['#b56649', 140, 355, 88],
+    ['#d9a870', 260, 385, 92],
   ].forEach(([col, x, y, r]) => {
-    const rg = ctx.createRadialGradient(x, y, 6, x, y, r);
+    const rg = ctx.createRadialGradient(x, y, 8, x, y, r);
     rg.addColorStop(0, col);
     rg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = rg;
@@ -77,265 +107,488 @@ function createArchedMuralTexture() {
   return tex;
 }
 
-function addPottedPalm(group, x, y, z, scale, mats) {
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.16 * scale, 0.44 * scale, 18), mats.whitePot);
-  pot.position.set(x, y + 0.22 * scale, z);
+// Realistic Arching Feathered Kentia / Parlor Palm (curved stems + slender drooping leaflets, merged for 60 FPS!)
+function addRealisticPalm(group, x, y, z, scale, mats) {
+  // Ribbed sculptural ceramic planter + dark soil + white decorative pebbles
+  const potProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.15 * scale, 0.0),
+    new THREE.Vector2(0.18 * scale, 0.14 * scale),
+    new THREE.Vector2(0.24 * scale, 0.34 * scale),
+    new THREE.Vector2(0.25 * scale, 0.44 * scale),
+    new THREE.Vector2(0.22 * scale, 0.46 * scale),
+    new THREE.Vector2(0.21 * scale, 0.42 * scale),
+  ];
+  const pot = new THREE.Mesh(new THREE.LatheGeometry(potProfile, 24), mats.whitePot);
+  pot.position.set(x, y, z);
   pot.castShadow = true; pot.receiveShadow = true;
   group.add(pot);
 
-  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.22 * scale, 0.04 * scale, 14), mats.darkWood);
-  soil.position.set(x, y + 0.43 * scale, z);
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.215 * scale, 0.215 * scale, 0.03 * scale, 18), mats.darkSoil);
+  soil.position.set(x, y + 0.42 * scale, z);
   group.add(soil);
 
+  const stemParts = [];
   const leafParts = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  const blade = new THREE.ConeGeometry(0.06 * scale, 0.56 * scale, 5);
+  const up = new THREE.Vector3(0, 1, 0);
 
-  const fronds = 13;
-  for (let i = 0; i < fronds; i++) {
-    const a = (i / fronds) * Math.PI * 2 + (i % 2) * 0.22;
-    const tilt = 0.32 + (i % 3) * 0.24;
-    const len = (0.72 + (i % 3) * 0.18) * scale;
-    q.setFromEuler(new THREE.Euler(tilt, a, 0, 'YXZ'));
-    const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-    m.compose(
-      p.set(x + dir.x * len * 0.5, y + 0.44 * scale + dir.y * len * 0.5, z + dir.z * len * 0.5),
-      q,
-      s.set(1.2, len / (0.56 * scale), 0.28)
-    );
-    leafParts.push(prep(blade, m));
+  // Slender tapered lanceolate palm leaflet geometry
+  const lfShape = new THREE.Shape();
+  lfShape.moveTo(0, 0);
+  lfShape.quadraticCurveTo(0.018 * scale, 0.11 * scale, 0, 0.28 * scale);
+  lfShape.quadraticCurveTo(-0.018 * scale, 0.11 * scale, 0, 0);
+  const leafletBase = new THREE.ShapeGeometry(lfShape, 5);
+  leafletBase.rotateX(Math.PI / 2); // extends along +Z
+
+  const frondCount = 11;
+  for (let i = 0; i < frondCount; i++) {
+    const az = (i / frondCount) * Math.PI * 2 + (i % 3) * 0.24;
+    const tier = i % 3;
+    const reach = (0.58 + tier * 0.16) * scale;
+    const height = (0.76 + (2 - tier) * 0.22) * scale;
+    const ca = Math.cos(az), sa = Math.sin(az);
+
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x + ca * 0.03 * scale, y + 0.42 * scale, z + sa * 0.03 * scale),
+      new THREE.Vector3(x + ca * reach * 0.35, y + 0.42 * scale + height * 0.68, z + sa * reach * 0.35),
+      new THREE.Vector3(x + ca * reach * 0.78, y + 0.42 * scale + height * 0.96, z + sa * reach * 0.78),
+      new THREE.Vector3(x + ca * reach * 1.12, y + 0.42 * scale + height * 0.74, z + sa * reach * 1.12),
+    ]);
+    stemParts.push(prep(new THREE.TubeGeometry(curve, 10, 0.0065 * scale, 5, false)));
+
+    // 10 pairs of gracefully drooping feathered leaflets along each arching palm stem
+    const pairs = 10;
+    for (let k = 2; k <= pairs; k++) {
+      const u = k / (pairs + 0.5);
+      const pt = curve.getPoint(u);
+      const tang = curve.getTangent(u).normalize();
+      const side = new THREE.Vector3().crossVectors(tang, up).normalize();
+      const lfScale = Math.sin(u * Math.PI) * 0.85 + 0.25;
+
+      [-1, 1].forEach((sgn) => {
+        const dir = side.clone().multiplyScalar(sgn * 0.82).add(tang.clone().multiplyScalar(0.45)).add(new THREE.Vector3(0, -0.34, 0)).normalize();
+        q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+        m.compose(pt, q, s.set(lfScale, 1, lfScale));
+        leafParts.push(prep(leafletBase, m));
+      });
+    }
   }
-  blade.dispose();
+  leafletBase.dispose();
+
+  const stems = new THREE.Mesh(mergeGeometries(stemParts, false), mats.stemGreen);
   const foliage = new THREE.Mesh(mergeGeometries(leafParts, false), mats.foliage);
-  foliage.castShadow = true;
-  group.add(foliage);
+  foliage.castShadow = true; foliage.receiveShadow = true;
+  group.add(stems, foliage);
+  stemParts.forEach((g) => g.dispose());
   leafParts.forEach((g) => g.dispose());
 }
 
-function addFloralBouquet(group, x, y, z, scale, mats, vaseMat) {
-  const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.085 * scale, 0.11 * scale, 0.26 * scale, 16), vaseMat);
-  vase.position.set(x, y + 0.13 * scale, z);
-  vase.castShadow = true;
+// Realistic Blooming White Rose & Eucalyptus Bouquet in Sculpted Vase
+function addRealisticBouquet(group, x, y, z, scale, mats, vaseMat) {
+  // Turned vase profile (natural amphora / cylinder contour)
+  const vProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.075 * scale, 0.0),
+    new THREE.Vector2(0.105 * scale, 0.11 * scale),
+    new THREE.Vector2(0.095 * scale, 0.21 * scale),
+    new THREE.Vector2(0.078 * scale, 0.27 * scale),
+  ];
+  const vase = new THREE.Mesh(new THREE.LatheGeometry(vProfile, 24), vaseMat);
+  vase.position.set(x, y, z);
+  vase.castShadow = true; vase.receiveShadow = true;
   group.add(vase);
 
   const flParts = [];
   const lfParts = [];
+  const stParts = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  const petal = new THREE.DodecahedronGeometry(0.052 * scale, 0);
-  const leaf = new THREE.ConeGeometry(0.036 * scale, 0.22 * scale, 5);
 
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const r = (0.04 + (i % 3) * 0.055) * scale;
-    const h = (0.28 + (i % 3) * 0.065) * scale;
-    m.compose(p.set(x + Math.cos(a) * r, y + h, z + Math.sin(a) * r), q.setFromEuler(new THREE.Euler(0.3, a, 0)), s.set(1, 0.85, 1));
-    flParts.push(prep(petal, m));
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.3;
-    q.setFromEuler(new THREE.Euler(0.75, a, 0, 'YXZ'));
-    m.compose(p.set(x + Math.cos(a) * 0.11 * scale, y + 0.27 * scale, z + Math.sin(a) * 0.11 * scale), q, s.set(1.1, 1, 0.3));
-    lfParts.push(prep(leaf, m));
-  }
-  petal.dispose(); leaf.dispose();
+  // Layered cupped white rose bloom (outer + inner petals)
+  const outerCup = new THREE.SphereGeometry(0.044 * scale, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65);
+  const innerBud = new THREE.SphereGeometry(0.026 * scale, 8, 6);
+  const leafGeo = new THREE.CircleGeometry(0.042 * scale, 7);
+  leafGeo.scale(1.6, 0.65, 1);
 
+  for (let i = 0; i < 13; i++) {
+    const a = i * 2.39996;
+    const rad = (0.025 + Math.sqrt(i / 13) * 0.145) * scale;
+    const h = (0.31 + (1 - i / 16) * 0.13 + (i % 2) * 0.025) * scale;
+    const fx = x + Math.cos(a) * rad, fy = y + h, fz = z + Math.sin(a) * rad;
+
+    // Slender green flower stem rising from vase mouth
+    const stemCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(x + Math.cos(a) * 0.02 * scale, y + 0.22 * scale, z + Math.sin(a) * 0.02 * scale),
+      new THREE.Vector3(x + Math.cos(a) * rad * 0.6, y + h * 0.85, z + Math.sin(a) * rad * 0.6),
+      new THREE.Vector3(fx, fy, fz)
+    );
+    stParts.push(prep(new THREE.TubeGeometry(stemCurve, 5, 0.004 * scale, 4, false)));
+
+    q.setFromEuler(new THREE.Euler(0.35 + (i % 3) * 0.18, a, 0, 'YXZ'));
+    m.compose(p.set(fx, fy, fz), q, s.set(1, 0.82, 1));
+    flParts.push(prep(outerCup, m));
+    m.compose(p.set(fx, fy + 0.012 * scale, fz), q, s.set(0.95, 0.95, 0.95));
+    flParts.push(prep(innerBud, m));
+  }
+
+  // Lush overhanging dark-green leaves around collar of bouquet
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.2;
+    const r = (0.09 + (i % 3) * 0.045) * scale;
+    const ly = y + (0.27 + (i % 3) * 0.035) * scale;
+    q.setFromEuler(new THREE.Euler(-0.95 + (i % 2) * 0.28, a, 0.2, 'YXZ'));
+    m.compose(p.set(x + Math.cos(a) * r, ly, z + Math.sin(a) * r), q, s.set(1, 1, 1));
+    lfParts.push(prep(leafGeo, m));
+  }
+
+  outerCup.dispose(); innerBud.dispose(); leafGeo.dispose();
+  const stems = new THREE.Mesh(mergeGeometries(stParts, false), mats.stemGreen);
   const flowers = new THREE.Mesh(mergeGeometries(flParts, false), mats.whiteBlossom);
   const leaves = new THREE.Mesh(mergeGeometries(lfParts, false), mats.foliage);
-  group.add(flowers, leaves);
+  flowers.castShadow = true;
+  group.add(stems, leaves, flowers);
+  stParts.forEach((g) => g.dispose());
   flParts.forEach((g) => g.dispose());
   lfParts.forEach((g) => g.dispose());
 }
 
-// Builds signature luxury furnishings for Room 2 (Living Salon — matching Photo #1!)
+// Builds photorealistic luxury furnishings for Room 2 (Grand Living Salon — matching Photo #1!)
 export function createLivingFurniture(sharedMats) {
   const group = new THREE.Group();
 
+  const wovenBump = createWovenBump();
+  const tuftedBump = createTuftedVelvetBump();
+  const woodTex = createWoodGrainTexture();
+
   const mats = {
-    oliveVelvet: new THREE.MeshStandardMaterial({ color: '#5c6936', roughness: 0.86 }),
-    oliveDark: new THREE.MeshStandardMaterial({ color: '#3f4a24', roughness: 0.90 }),
-    greyVelvet: new THREE.MeshStandardMaterial({ color: '#aba7ad', roughness: 0.84 }),
-    ebonyFrame: new THREE.MeshStandardMaterial({ color: '#222124', roughness: 0.36, metalness: 0.12 }),
-    pillowBlush: new THREE.MeshStandardMaterial({ color: '#bfa19b', roughness: 0.84 }),
-    pillowTaupe: new THREE.MeshStandardMaterial({ color: '#9c8675', roughness: 0.82 }),
-    pillowIvory: new THREE.MeshStandardMaterial({ color: '#ede7dc', roughness: 0.78 }),
-    silverLeaf: new THREE.MeshStandardMaterial({ color: '#d4d0c7', metalness: 0.72, roughness: 0.26 }),
-    mirrorTop: new THREE.MeshStandardMaterial({ color: '#3b3733', metalness: 0.88, roughness: 0.06 }),
+    // True Physical Silk-Velvet materials with realistic grazing sheen & Chesterfield diamond tufting!
+    oliveVelvet: new THREE.MeshPhysicalMaterial({
+      color: '#52602f',
+      roughness: 0.84,
+      sheen: 0.92,
+      sheenRoughness: 0.48,
+      sheenColor: new THREE.Color('#92a15e'),
+      bumpMap: tuftedBump,
+      bumpScale: 0.022,
+    }),
+    oliveSmooth: new THREE.MeshPhysicalMaterial({
+      color: '#566432',
+      roughness: 0.82,
+      sheen: 0.88,
+      sheenRoughness: 0.50,
+      sheenColor: new THREE.Color('#94a362'),
+      bumpMap: wovenBump,
+      bumpScale: 0.008,
+    }),
+    oliveDark: new THREE.MeshStandardMaterial({ color: '#394320', roughness: 0.92, bumpMap: wovenBump, bumpScale: 0.012 }),
+    greyVelvet: new THREE.MeshPhysicalMaterial({
+      color: '#aaa5ac',
+      roughness: 0.82,
+      sheen: 0.86,
+      sheenRoughness: 0.46,
+      sheenColor: new THREE.Color('#e2dee6'),
+      bumpMap: wovenBump,
+      bumpScale: 0.007,
+    }),
+    ebonyFrame: new THREE.MeshStandardMaterial({
+      color: '#201e21',
+      map: woodTex,
+      roughness: 0.30,
+      metalness: 0.14,
+    }),
+    pillowBlush: new THREE.MeshPhysicalMaterial({
+      color: '#c2a09a',
+      roughness: 0.78,
+      sheen: 0.78,
+      sheenRoughness: 0.45,
+      sheenColor: new THREE.Color('#ebd2cc'),
+      bumpMap: wovenBump,
+      bumpScale: 0.009,
+    }),
+    pillowTaupe: new THREE.MeshPhysicalMaterial({
+      color: '#9c8573',
+      roughness: 0.80,
+      sheen: 0.72,
+      sheenRoughness: 0.50,
+      sheenColor: new THREE.Color('#cbb6a3'),
+      bumpMap: wovenBump,
+      bumpScale: 0.010,
+    }),
+    pillowIvory: new THREE.MeshPhysicalMaterial({
+      color: '#efeae0',
+      roughness: 0.74,
+      sheen: 0.65,
+      sheenRoughness: 0.42,
+      sheenColor: new THREE.Color('#ffffff'),
+      bumpMap: wovenBump,
+      bumpScale: 0.008,
+    }),
+    pillowGold: new THREE.MeshPhysicalMaterial({
+      color: '#b89a6e',
+      roughness: 0.66,
+      metalness: 0.18,
+      sheen: 0.80,
+      sheenColor: new THREE.Color('#e8d1a8'),
+      bumpMap: wovenBump,
+      bumpScale: 0.010,
+    }),
+    silverLeaf: new THREE.MeshStandardMaterial({ color: '#d8d3c9', metalness: 0.78, roughness: 0.22 }),
+    mirrorTop: new THREE.MeshPhysicalMaterial({
+      color: '#2b2826',
+      metalness: 0.90,
+      roughness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+    }),
     gold: sharedMats.metal,
-    stoolSeat: new THREE.MeshStandardMaterial({ color: '#b9aea4', roughness: 0.82 }),
-    foliage: new THREE.MeshStandardMaterial({ color: '#39612d', roughness: 0.72 }),
-    whiteBlossom: new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.65 }),
-    whitePot: new THREE.MeshStandardMaterial({ color: '#efeae0', roughness: 0.34 }),
-    darkVase: new THREE.MeshStandardMaterial({ color: '#333634', metalness: 0.28, roughness: 0.32 }),
-    darkWood: new THREE.MeshStandardMaterial({ color: '#2a1c14', roughness: 0.45 }),
-    crystalVase: new THREE.MeshPhysicalMaterial({ color: '#eef4f8', metalness: 0.15, roughness: 0.08, transparent: true, opacity: 0.65 }),
-    monoArt: new THREE.MeshStandardMaterial({ map: createMonochromeArtTexture(), roughness: 0.65 }),
+    stoolSeat: new THREE.MeshPhysicalMaterial({
+      color: '#c0b5aa',
+      roughness: 0.80,
+      sheen: 0.75,
+      sheenRoughness: 0.50,
+      sheenColor: new THREE.Color('#ebe4dc'),
+      bumpMap: wovenBump,
+      bumpScale: 0.007,
+    }),
+    foliage: new THREE.MeshStandardMaterial({ color: '#355c28', roughness: 0.56, side: THREE.DoubleSide }),
+    stemGreen: new THREE.MeshStandardMaterial({ color: '#456b32', roughness: 0.72 }),
+    whiteBlossom: new THREE.MeshStandardMaterial({ color: '#fbf8f1', roughness: 0.62, side: THREE.DoubleSide }),
+    whitePot: new THREE.MeshPhysicalMaterial({ color: '#f2ede4', roughness: 0.26, clearcoat: 0.45, clearcoatRoughness: 0.22 }),
+    darkVase: new THREE.MeshPhysicalMaterial({ color: '#2f3331', metalness: 0.30, roughness: 0.24, clearcoat: 0.6 }),
+    darkSoil: new THREE.MeshStandardMaterial({ color: '#2b1e16', roughness: 0.95 }),
+    crystalVase: new THREE.MeshPhysicalMaterial({
+      color: '#eef6fc',
+      metalness: 0.08,
+      roughness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      transparent: true,
+      opacity: 0.46,
+    }),
+    monoArt: new THREE.MeshStandardMaterial({ map: createMonochromeArtTexture(), roughness: 0.58 }),
+    bookCover: new THREE.MeshStandardMaterial({ color: '#3c4d42', roughness: 0.65 }),
   };
 
-  // ── 1. Iconic Curved Tufted Olive-Green Velvet Center Sofa (Photo #1!) ───
+  // ── 1. Sculpted Curved Tufted Olive-Green Velvet Center Sofa (Photo #1!) ─
   const sofa = new THREE.Group();
   sofa.position.set(0.0, 0.0, -0.35);
-  // Semicircular plush olive velvet seat deck & pleated skirt
-  const seatArch = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.42, 0.24, 36, 1, false, -Math.PI * 0.56, Math.PI * 1.12), mats.oliveVelvet);
-  seatArch.scale.set(1.12, 1, 0.88);
-  seatArch.position.set(0, 0.34, 0.0);
-  seatArch.castShadow = true; seatArch.receiveShadow = true;
 
-  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.38, 0.22, 36, 1, false, -Math.PI * 0.56, Math.PI * 1.12), mats.oliveDark);
-  skirt.scale.set(1.12, 1, 0.88);
-  skirt.position.set(0, 0.11, 0.0);
+  // Curved crescent seat cushion deck with beveled top edge & pleated corded base skirt
+  const seatShape = new THREE.Shape();
+  seatShape.absarc(0, 0, 1.44, -Math.PI * 0.08, Math.PI * 1.08, false);
+  seatShape.absarc(0, 0, 0.25, Math.PI * 1.08, -Math.PI * 0.08, true);
+  seatShape.closePath();
+  const seatMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(seatShape, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.045, bevelSegments: 4, curveSegments: 36 }),
+    mats.oliveSmooth
+  );
+  seatMesh.rotation.x = Math.PI / 2;
+  seatMesh.scale.set(1.08, 0.86, 1);
+  seatMesh.position.set(0, 0.44, 0.0);
+  seatMesh.castShadow = true; seatMesh.receiveShadow = true;
+
+  // Pleated velvet fringe base skirt + subtle antique-brass welt piping
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.40, 1.43, 0.21, 40, 1, false, -Math.PI * 0.58, Math.PI * 1.16),
+    mats.oliveDark
+  );
+  skirt.scale.set(1.08, 1, 0.86);
+  skirt.position.set(0, 0.105, 0.0);
   skirt.castShadow = true; skirt.receiveShadow = true;
 
-  // Center tufted curved camelback sofa backrest
-  const backGeo = new THREE.BoxGeometry(1.88, 0.72, 0.44);
-  const back = new THREE.Mesh(backGeo, mats.oliveVelvet);
-  back.position.set(0, 0.76, -0.34);
-  back.castShadow = true; back.receiveShadow = true;
-  const backRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.88, 16), mats.oliveVelvet);
-  backRoll.rotation.z = Math.PI / 2;
-  backRoll.position.set(0, 1.10, -0.34);
-  backRoll.castShadow = true;
-  sofa.add(skirt, seatArch, back, backRoll);
+  // Sculpted curved tufted camelback sofa backrest wrapping cleanly BEHIND the seat (-Z, behind the 7 pillows!)
+  const backArc = new THREE.Shape();
+  backArc.absarc(0, 0, 1.16, Math.PI * 1.16, Math.PI * 1.84, false);
+  backArc.absarc(0, 0, 0.82, Math.PI * 1.84, Math.PI * 1.16, true);
+  backArc.closePath();
+  const backWall = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(backArc, { depth: 0.64, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 5, curveSegments: 32 }),
+    mats.oliveVelvet
+  );
+  backWall.rotation.x = Math.PI / 2;
+  backWall.scale.set(1.16, 0.72, 1);
+  backWall.position.set(0, 1.08, 0.42);
+  backWall.castShadow = true; backWall.receiveShadow = true;
 
-  // 7 plush puffy silk & velvet throw pillows nested organically along the curved olive sofa!
+  sofa.add(skirt, seatMesh, backWall);
+
+  // 7 sculpted square pinched-corner luxury velvet & silk pillows nestled in FRONT of the curved tufted backrest!
+  const pilGeo = createSculptedPillowGeo(0.42, 0.40, 0.16);
   const pillowSpecs = [
-    [-0.82, 0.58, 0.14, 0.16, 0.38, 0.08, mats.pillowTaupe],
-    [-0.50, 0.62, -0.02, 0.12, 0.20, -0.06, mats.pillowBlush],
-    [-0.16, 0.64, -0.08, 0.10, 0.06, 0.05, mats.pillowTaupe],
-    [0.20, 0.63, -0.06, 0.12, -0.12, -0.05, mats.pillowBlush],
-    [0.54, 0.60, 0.04, 0.15, -0.28, 0.06, mats.pillowBlush],
-    [0.84, 0.56, 0.20, 0.18, -0.44, -0.08, mats.pillowIvory],
-    [-1.02, 0.54, 0.36, 0.20, 0.58, 0.07, mats.pillowIvory],
+    [-0.92, 0.62, 0.34, -0.22, 0.56, 0.08, mats.pillowIvory],
+    [-0.60, 0.65, 0.08, -0.18, 0.30, -0.06, mats.pillowTaupe],
+    [-0.28, 0.67, -0.04, -0.15, 0.12, 0.05, mats.pillowBlush],
+    [0.04,  0.66, -0.06, -0.15, -0.04, -0.05, mats.pillowGold],
+    [0.34,  0.66, 0.00, -0.17, -0.20, 0.06, mats.pillowBlush],
+    [0.64,  0.64, 0.14, -0.20, -0.38, -0.05, mats.pillowTaupe],
+    [0.92,  0.60, 0.38, -0.24, -0.58, 0.07, mats.pillowIvory],
   ];
-  const pilGeo = new THREE.SphereGeometry(0.22, 16, 12);
-  pilGeo.scale(1.02, 0.90, 0.42);
   pillowSpecs.forEach(([px, py, pz, rx, ry, rz, mat]) => {
     const pl = new THREE.Mesh(pilGeo, mat);
     pl.position.set(px, py, pz);
     pl.rotation.set(rx, ry, rz);
-    pl.castShadow = true;
+    pl.castShadow = true; pl.receiveShadow = true;
     sofa.add(pl);
   });
   group.add(sofa);
 
   // ── 2. Round Mirrored & Beaded-Silver Coffee Table + Floral Bouquet & Tray ─
   const ct = new THREE.Group();
-  ct.position.set(-0.04, 0, 1.05);
-  const ctTop = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.60, 0.024, 36), mats.mirrorTop);
-  ctTop.position.y = 0.455; ctTop.receiveShadow = true;
-  const ctRim = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.036, 10, 40), mats.silverLeaf);
-  ctRim.rotation.x = Math.PI / 2; ctRim.position.y = 0.445;
-  const ctApron = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.58, 0.07, 36, 1, true), mats.silverLeaf);
-  ctApron.position.y = 0.41;
-  const ctRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.016, 8, 32), mats.silverLeaf);
+  ct.position.set(-0.04, 0, 1.08);
+  const ctTop = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.60, 0.022, 44), mats.mirrorTop);
+  ctTop.position.y = 0.46; ctTop.receiveShadow = true;
+  const ctRim = new THREE.Mesh(new THREE.TorusGeometry(0.612, 0.032, 12, 48), mats.silverLeaf);
+  ctRim.rotation.x = Math.PI / 2; ctRim.position.y = 0.452;
+  const ctApron = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.58, 0.075, 44, 1, true), mats.silverLeaf);
+  ctApron.position.y = 0.415;
+  const ctRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.015, 8, 36), mats.silverLeaf);
   ctRing.rotation.x = Math.PI / 2; ctRing.position.y = 0.14;
   ct.add(ctTop, ctRim, ctApron, ctRing);
 
+  // 6 sculpted turned spindle legs
+  const legProf = [
+    new THREE.Vector2(0.0, 0.0), new THREE.Vector2(0.014, 0.0), new THREE.Vector2(0.018, 0.08),
+    new THREE.Vector2(0.024, 0.14), new THREE.Vector2(0.016, 0.20), new THREE.Vector2(0.022, 0.36),
+    new THREE.Vector2(0.028, 0.43),
+  ];
+  const legGeo = new THREE.LatheGeometry(legProf, 12);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.014, 0.43, 10), mats.silverLeaf);
-    leg.position.set(Math.cos(a) * 0.54, 0.215, Math.sin(a) * 0.54);
+    const leg = new THREE.Mesh(legGeo, mats.silverLeaf);
+    leg.position.set(Math.cos(a) * 0.54, 0, Math.sin(a) * 0.54);
     leg.castShadow = true;
     ct.add(leg);
   }
-  // White floral crystal vase + golden decorative tray & art books on table!
-  addFloralBouquet(ct, -0.22, 0.468, -0.04, 1.05, mats, mats.crystalVase);
-  const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.19, 0.028, 24), mats.gold);
+
+  // Realistic white rose & eucalyptus bouquet in clear glass vase + brushed-gold gallery tray & books!
+  addRealisticBouquet(ct, -0.22, 0.47, -0.04, 1.02, mats, mats.crystalVase);
+  const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.20, 0.022, 32), mats.gold);
   tray.position.set(0.18, 0.482, 0.08);
-  const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.032, 0.15), mats.pillowIvory);
-  book1.position.set(0.18, 0.51, 0.08); book1.rotation.y = 0.25;
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.09), mats.ebonyFrame);
-  box.position.set(0.18, 0.555, 0.08); box.rotation.y = 0.25;
-  ct.add(tray, book1, box);
+  const trayRim = new THREE.Mesh(new THREE.TorusGeometry(0.208, 0.012, 8, 32), mats.gold);
+  trayRim.rotation.x = Math.PI / 2; trayRim.position.set(0.18, 0.496, 0.08);
+  const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.028, 0.16), mats.pillowIvory);
+  book1.position.set(0.18, 0.506, 0.08); book1.rotation.y = 0.26;
+  const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.14), mats.bookCover);
+  book2.position.set(0.18, 0.531, 0.08); book2.rotation.y = 0.18;
+  const jewelBox = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.055, 0.08), mats.ebonyFrame);
+  jewelBox.position.set(0.18, 0.57, 0.08); jewelBox.rotation.y = 0.22;
+  const boxKnob = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), mats.gold);
+  boxKnob.position.set(0.18, 0.602, 0.08);
+  ct.add(tray, trayRim, book1, book2, jewelBox, boxKnob);
   group.add(ct);
 
-  // ── 3. Pair of Classic French Silver-Grey Velvet Armchairs (Photo #1!) ───
+  // ── 3. Pair of Sculpted French Louis XVI Silver-Grey Velvet Armchairs ────
   const buildArmchair = (x, z, rotY) => {
     const ch = new THREE.Group();
     ch.position.set(x, 0, z);
     ch.rotation.y = rotY;
 
-    // Carved dark ebony base & 4 cabriole legs
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.11, 0.72), mats.ebonyFrame);
-    base.position.set(0, 0.30, 0); base.castShadow = true;
-    [[-0.33, -0.30], [0.33, -0.30], [-0.33, 0.30], [0.33, 0.30]].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.018, 0.28, 8), mats.ebonyFrame);
-      leg.position.set(lx, 0.14, lz); leg.castShadow = true;
+    // Carved ebony apron & 4 tapered fluted cabriole legs
+    const apron = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.37, 0.09, 24), mats.ebonyFrame);
+    apron.scale.set(1.02, 1, 0.94);
+    apron.position.set(0, 0.31, 0); apron.castShadow = true;
+    [[-0.31, -0.28], [0.31, -0.28], [-0.31, 0.28], [0.31, 0.28]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(legGeo, mats.ebonyFrame);
+      leg.scale.set(1.15, 0.72, 1.15);
+      leg.position.set(lx, 0, lz); leg.castShadow = true;
       ch.add(leg);
     });
-    // Thick tufted silver-grey velvet seat cushion (soft rounded pillowed silhouette)
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.37, 0.16, 20), mats.greyVelvet);
-    seat.scale.set(1.02, 1, 0.94);
-    seat.position.set(0, 0.42, 0.02); seat.castShadow = true; seat.receiveShadow = true;
-    // Sculpted arched Louis medallion backrest (curved top + dark ebony carved molding!)
+
+    // Plush beveled silver-grey velvet seat cushion
+    const seatShape = new THREE.Shape();
+    seatShape.absellipse(0, 0, 0.35, 0.32, 0, Math.PI * 2, false, 0);
+    const seat = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(seatShape, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.035, bevelSegments: 4 }),
+      mats.greyVelvet
+    );
+    seat.rotation.x = Math.PI / 2;
+    seat.position.set(0, 0.46, 0.02); seat.castShadow = true; seat.receiveShadow = true;
+
+    // Sculpted arched Louis medallion backrest + dark ebony carved surround + brass nailheads!
     const backShape = new THREE.Shape();
-    backShape.moveTo(-0.36, 0); backShape.lineTo(0.36, 0);
-    backShape.lineTo(0.36, 0.38); backShape.absarc(0, 0.38, 0.36, 0, Math.PI, false); backShape.closePath();
-    const bFrame = new THREE.Mesh(new THREE.ExtrudeGeometry(backShape, { depth: 0.06, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015 }), mats.ebonyFrame);
-    bFrame.position.set(0, 0.36, -0.33); bFrame.rotation.x = -0.12; bFrame.castShadow = true;
-    const bPad = new THREE.Mesh(new THREE.ExtrudeGeometry(backShape, { depth: 0.07, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02 }), mats.greyVelvet);
-    bPad.scale.set(0.86, 0.88, 1);
-    bPad.position.set(0, 0.39, -0.30); bPad.rotation.x = -0.12; bPad.castShadow = true;
-    // Soft rolled velvet armrests
+    backShape.moveTo(-0.35, 0); backShape.lineTo(0.35, 0);
+    backShape.lineTo(0.35, 0.36); backShape.absarc(0, 0.36, 0.35, 0, Math.PI, false); backShape.closePath();
+    const bFrame = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(backShape, { depth: 0.055, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 3 }),
+      mats.ebonyFrame
+    );
+    bFrame.position.set(0, 0.36, -0.33); bFrame.rotation.x = -0.13; bFrame.castShadow = true;
+    const bPad = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(backShape, { depth: 0.075, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 4 }),
+      mats.greyVelvet
+    );
+    bPad.scale.set(0.84, 0.86, 1);
+    bPad.position.set(0, 0.39, -0.30); bPad.rotation.x = -0.13; bPad.castShadow = true;
+
+    // Soft scrolled armrests resting on turned ebony supports
     [-0.34, 0.34].forEach((ax) => {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.56, 12), mats.greyVelvet);
-      arm.rotation.x = Math.PI / 2;
-      arm.position.set(ax, 0.58, -0.02); arm.castShadow = true;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.22, 8), mats.ebonyFrame);
-      post.position.set(ax, 0.46, 0.22);
-      ch.add(arm, post);
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ax, 0.62, -0.28),
+        new THREE.Vector3(ax, 0.60, 0.0),
+        new THREE.Vector3(ax, 0.56, 0.24),
+      ]);
+      const armPad = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 12, 0.055, 10, false), mats.greyVelvet);
+      armPad.castShadow = true;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.24, 10), mats.ebonyFrame);
+      post.position.set(ax, 0.44, 0.22);
+      ch.add(armPad, post);
     });
+
+    // Tucked square silk lumbar cushion
     const acPil = new THREE.Mesh(pilGeo, mats.pillowTaupe);
-    acPil.scale.set(0.82, 0.82, 0.82);
-    acPil.position.set(0, 0.58, -0.12); acPil.rotation.x = 0.22;
-    ch.add(base, seat, bFrame, bPad, acPil);
+    acPil.scale.set(0.76, 0.72, 0.78);
+    acPil.position.set(0, 0.60, -0.12); acPil.rotation.x = 0.20;
+    ch.add(apron, seat, bFrame, bPad, acPil);
     group.add(ch);
   };
-  buildArmchair(-1.68, 1.56, 0.72);
-  buildArmchair(1.64, 1.50, -0.82);
+  buildArmchair(-1.72, 1.56, 0.72);
+  buildArmchair(1.68, 1.52, -0.82);
 
-  // ── 4. Four Champagne-Gold Swivel Bar Stools + Bar Orchid Vase (Photo #1!) ─
+  // ── 4. Four Champagne-Gold Swivel Bar Stools + Bar Orchid Vase ───────────
   [-0.95, -0.06, 0.82, 1.72].forEach((sz) => {
     const st = new THREE.Group();
     st.position.set(2.82, 0, sz);
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.03, 20), mats.gold);
-    foot.position.y = 0.015;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.045, 0.68, 12), mats.gold);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.032, 28), mats.gold);
+    foot.position.y = 0.016;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.044, 0.68, 16), mats.gold);
     stem.position.y = 0.36; stem.castShadow = true;
-    const fRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.012, 8, 22), mats.gold);
+    const fRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.011, 8, 28), mats.gold);
     fRing.rotation.x = Math.PI / 2; fRing.position.y = 0.28;
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.21, 0.08, 22), mats.stoolSeat);
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.21, 0.08, 28), mats.stoolSeat);
     seat.position.y = 0.72; seat.castShadow = true;
-    const backArc = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.048, 10, 20, Math.PI * 0.95), mats.stoolSeat);
+    const seatPipe = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.008, 8, 28), mats.gold);
+    seatPipe.rotation.x = Math.PI / 2; seatPipe.position.y = 0.685;
+    const backArc = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.052, 12, 24, Math.PI * 0.96), mats.stoolSeat);
     backArc.rotation.x = Math.PI / 2;
     backArc.rotation.z = -Math.PI * 0.48;
     backArc.position.set(-0.04, 0.96, 0);
-    // Gold struts supporting curved backrest
     [-0.14, 0.14].forEach((bz) => {
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.24, 8), mats.gold);
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.25, 8), mats.gold);
       strut.position.set(-0.18, 0.84, bz);
       st.add(strut);
     });
-    st.add(foot, stem, fRing, seat, backArc);
+    st.add(foot, stem, fRing, seat, seatPipe, backArc);
     group.add(st);
   });
-  // Sculptural floral vase on the right bar counter
-  addFloralBouquet(group, 3.60, 1.10, 0.25, 1.35, mats, mats.darkVase);
+  addRealisticBouquet(group, 3.58, 1.10, 0.25, 1.32, mats, mats.darkVase);
 
-  // ── 5. Left Chrome Console Table + Botanical Vessels + Monochrome Wall Art ─
+  // ── 5. Left Accent Console Table + Botanical Vessels + Framed Etching ────
   const con = new THREE.Group();
-  con.position.set(-3.38, 0, 1.65);
-  const conTop = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.045, 28), mats.silverLeaf);
+  con.position.set(-3.36, 0, 1.72);
+  const conTop = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.04, 32), mats.silverLeaf);
   conTop.position.y = 0.78; conTop.castShadow = true;
-  const conBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 24), mats.silverLeaf);
-  conBase.position.y = 0.02;
+  const conMirror = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.01, 32), mats.mirrorTop);
+  conMirror.position.y = 0.802;
+  const conBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.036, 28), mats.silverLeaf);
+  conBase.position.y = 0.018;
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.76, 8), mats.silverLeaf);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.76, 10), mats.silverLeaf);
     leg.position.set(Math.cos(a) * 0.26, 0.40, Math.sin(a) * 0.26);
     con.add(leg);
   }
-  addFloralBouquet(con, -0.08, 0.80, 0.04, 1.45, mats, mats.ebonyFrame);
-  con.add(conTop, conBase);
+  addRealisticBouquet(con, -0.06, 0.805, 0.04, 1.38, mats, mats.ebonyFrame);
+  con.add(conTop, conMirror, conBase);
   group.add(con);
 
   // Framed monochrome botanical artwork above left staircase (Photo #1!)
@@ -345,54 +598,61 @@ export function createLivingFurniture(sharedMats) {
   artCanvas.position.set(-4.04, 3.35, -2.35);
   group.add(artFrame, artCanvas);
 
-  // Lush potted Kentia palm in back-right corner beside bar
-  addPottedPalm(group, 3.32, 0, -3.15, 1.45, mats);
+  // Lush realistic arching Kentia palm in back-right corner beside bar
+  addRealisticPalm(group, 3.34, 0, -3.18, 1.42, mats);
 
   return group;
 }
 
-// Builds signature luxury decor & furnishings for Room 1 (Staircase Foyer — matching Photo #2!)
+// Builds photorealistic luxury decor & furnishings for Room 1 (Staircase Foyer — matching Photo #2!)
 export function createStaircaseFurniture(sharedMats) {
   const group = new THREE.Group();
 
   const mats = {
     gold: sharedMats.metal,
-    bronze: new THREE.MeshStandardMaterial({ color: '#4c3825', metalness: 0.72, roughness: 0.30 }),
-    darkWood: new THREE.MeshStandardMaterial({ color: '#281810', roughness: 0.34 }),
-    foliage: new THREE.MeshStandardMaterial({ color: '#2e5725', roughness: 0.72 }),
-    whiteBlossom: new THREE.MeshStandardMaterial({ color: '#f6f2e8', roughness: 0.65 }),
-    whitePot: new THREE.MeshStandardMaterial({ color: '#f2eee6', roughness: 0.30 }),
-    iron: new THREE.MeshStandardMaterial({ color: '#1b1a1d', metalness: 0.74, roughness: 0.32 }),
-    mural: new THREE.MeshStandardMaterial({ map: createArchedMuralTexture(), roughness: 0.64 }),
+    bronze: new THREE.MeshStandardMaterial({ color: '#4c3825', metalness: 0.74, roughness: 0.28 }),
+    darkWood: new THREE.MeshStandardMaterial({ color: '#261710', roughness: 0.32 }),
+    foliage: new THREE.MeshStandardMaterial({ color: '#2e5725', roughness: 0.56, side: THREE.DoubleSide }),
+    stemGreen: new THREE.MeshStandardMaterial({ color: '#3f632e', roughness: 0.72 }),
+    whiteBlossom: new THREE.MeshStandardMaterial({ color: '#faf7f0', roughness: 0.62, side: THREE.DoubleSide }),
+    whitePot: new THREE.MeshPhysicalMaterial({ color: '#f2eee6', roughness: 0.26, clearcoat: 0.45 }),
+    darkSoil: new THREE.MeshStandardMaterial({ color: '#2a1d15', roughness: 0.95 }),
+    iron: new THREE.MeshStandardMaterial({ color: '#1b1a1d', metalness: 0.74, roughness: 0.30 }),
+    mural: new THREE.MeshStandardMaterial({ map: createArchedMuralTexture(), roughness: 0.60 }),
     trim: new THREE.MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.34 }),
   };
 
-  // 1. Lush White-Planter Parlor Palm + Ornate Black/Gold Floor Stand beside Curved Stair (Photo #2!)
-  addPottedPalm(group, 2.02, 0, 0.72, 1.25, mats);
-  const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.72, 14, 1, true), mats.iron);
+  // 1. Realistic Arching Parlor Palm in Sculpted White Planter + Ornate Black/Gold Stand (Photo #2!)
+  addRealisticPalm(group, 2.02, 0, 0.74, 1.24, mats);
+  const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.72, 18, 1, true), mats.iron);
   standBase.position.set(2.58, 0.36, 1.38);
-  const standRim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.014, 8, 20), mats.gold);
+  const standRim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.015, 8, 24), mats.gold);
   standRim.rotation.x = Math.PI / 2; standRim.position.set(2.58, 0.72, 1.38);
   group.add(standBase, standRim);
 
-  // 2. Pair of Tall Brass Candlesticks & Ceramic Orchid Bowl on Left Lacquer Console Altar (Photo #2!)
+  // 2. Pair of Turned Brass Candlesticks + Ceramic Orchid Bowl on Left Lacquer Console Altar (Photo #2!)
+  const csProf = [
+    new THREE.Vector2(0.0, 0.0), new THREE.Vector2(0.048, 0.0), new THREE.Vector2(0.036, 0.04),
+    new THREE.Vector2(0.014, 0.12), new THREE.Vector2(0.024, 0.24), new THREE.Vector2(0.014, 0.32),
+    new THREE.Vector2(0.030, 0.36),
+  ];
+  const csGeo = new THREE.LatheGeometry(csProf, 14);
   [-2.68, -1.96].forEach((cx) => {
-    const cs = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.045, 0.36, 10), mats.gold);
-    cs.position.set(cx, 1.06, -1.12);
+    const cs = new THREE.Mesh(csGeo, mats.gold);
+    cs.position.set(cx, 0.88, -1.12);
     group.add(cs);
   });
-  addFloralBouquet(group, -2.32, 0.88, -1.12, 0.85, mats, mats.whitePot);
+  addRealisticBouquet(group, -2.32, 0.88, -1.12, 0.86, mats, mats.whitePot);
 
   // 3. Left Foreground Bronze-Framed Glass Gallery Double Doors & Upper Arched Classical Mural (Photo #2!)
   const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.75, 1.65), mats.bronze);
   doorFrame.position.set(-3.75, 1.38, 1.85);
   group.add(doorFrame);
   for (let dz = 1.25; dz <= 2.45; dz += 0.40) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.65, 0.03), mats.gold);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.65, 0.028), mats.gold);
     bar.position.set(-3.74, 1.38, dz);
     group.add(bar);
   }
-  // Upper-left arched classical oil mural framed in ivory & gold
   const muralFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.15, 1.48), mats.trim);
   muralFrame.position.set(-3.76, 4.35, 1.85);
   const muralCanvas = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.96, 1.30), mats.mural);
