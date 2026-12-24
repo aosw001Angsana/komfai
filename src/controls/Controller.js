@@ -2,12 +2,10 @@ import * as THREE from 'three/webgpu';
 import { ROOM } from '../scene/room.js';
 
 export const VIEWPOINTS = {
-  room:       { pos: [1.76, 1.52, 1.94],  yaw: 0.56,  pitch: -0.06 },
-  chandelier: { pos: [1.22, 2.18, 1.28],  yaw: 0.66,  pitch: 0.14 },
-  mirror:     { pos: [-0.20, 1.56, 0.20], yaw: 1.45,  pitch: -0.05 },
-  window:     { pos: [-1.10, 1.56, 0.95], yaw: -0.45, pitch: -0.06 },
-  sofa:       { pos: [0.35, 1.12, -1.10], yaw: 2.95,  pitch: 0.08 },
-  door:       { pos: [-0.95, 1.56, -1.25], yaw: -2.72, pitch: -0.06 },
+  room:       { pos: [1.62, 1.54, 1.88],  yaw: 0.45,  pitch: -0.02 },
+  chandelier: { pos: [1.18, 2.18, 1.24],  yaw: 0.68,  pitch: 0.14 },
+  window:     { pos: [-1.10, 1.54, 0.95], yaw: -0.42, pitch: -0.04 },
+  door:       { pos: [-0.95, 1.54, -1.25], yaw: -2.72, pitch: -0.04 },
 };
 
 // First-person look-around + walk-on-floor + drag-to-move-furniture controller
@@ -126,11 +124,13 @@ export class Controller {
   }
 
   _clampMovable(item) {
-    const hw = ROOM.w / 2 - Math.max(item.rx, 0.14) - 0.04;
-    const hd = ROOM.d / 2 - Math.max(item.rz, 0.14) - 0.04;
+    const hw = ROOM.w / 2 - Math.max(item.rx, 0.14) - 0.06;
+    const hd = ROOM.d / 2 - Math.max(item.rz, 0.14) - 0.06;
     item.group.position.x = THREE.MathUtils.clamp(item.group.position.x, -hw, hw);
     item.group.position.z = THREE.MathUtils.clamp(item.group.position.z, -hd, hd);
-    if (item.air) {
+    if (item.ceiling) {
+      item.group.position.y = item.fixedY;
+    } else if (item.air) {
       item.group.position.y = THREE.MathUtils.clamp(item.group.position.y, 0.5, ROOM.h - 0.35);
     } else {
       item.group.position.y = 0;
@@ -154,9 +154,10 @@ export class Controller {
           if (item) {
             this.selected = item;
             this.draggingItem = item;
-            this.dragPlane.constant = -item.group.position.y;
+            // Drag plane at hit height (so ceiling chandelier drags intuitively!)
+            this.dragPlane.constant = -hits[0].point.y;
             if (this.ray.ray.intersectPlane(this.dragPlane, this.hitPt)) {
-              this.dragOffset.copy(item.group.position).sub(this.hitPt);
+              this.dragOffset.set(item.group.position.x - this.hitPt.x, 0, item.group.position.z - this.hitPt.z);
             }
             el.style.cursor = 'grabbing';
             return;

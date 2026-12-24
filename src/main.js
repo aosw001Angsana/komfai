@@ -275,10 +275,8 @@ async function boot() {
   }
 
   function toggleAllLamps() {
-    const phys = ['chandelier', 'sconceL', 'sconceR', 'candle'];
-    const anyOn = phys.some((k) => state.lamps[k].on) || state.lamps.float.on;
-    phys.forEach((k) => { state.lamps[k].on = !anyOn; });
-    if (anyOn) state.lamps.float.on = false;
+    const lp = state.lamps.chandelier;
+    lp.on = !lp.on;
     applyAllLamps();
     ui?.syncAllLamps();
     saveState(state);

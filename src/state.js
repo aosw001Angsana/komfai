@@ -1,6 +1,6 @@
 import { DEFAULT_MATERIALS } from './scene/palette.js';
 
-const STORAGE_KEY = 'komfai-chandelier-room-v2';
+const STORAGE_KEY = 'komfai-chandelier-only-v3';
 
 export function defaultState() {
   return {
@@ -28,10 +28,6 @@ export function defaultState() {
     materials: { ...DEFAULT_MATERIALS },
     lamps: {
       chandelier: { on: true, color: '#ffb86c', brightness: 1.0 },
-      sconceL:    { on: true, color: '#ffb86c', brightness: 1.0 },
-      sconceR:    { on: true, color: '#ffb86c', brightness: 1.0 },
-      candle:     { on: true, color: '#ffaa4c', brightness: 1.0 },
-      float:      { on: false, color: '#ffe1ba', brightness: 1.0 },
     },
     layout: {}, // movableKey -> { x, y, z, rot }
   };

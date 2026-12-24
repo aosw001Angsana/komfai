@@ -606,8 +606,7 @@ export class UI {
   _syncAllLampsButton() {
     const btn = this.root.querySelector('#btn-all-lamps');
     if (!btn) return;
-    const physicalKeys = ['chandelier', 'sconceL', 'sconceR', 'candle'];
-    const anyOn = physicalKeys.some((k) => this.state.lamps[k].on) || this.state.lamps.float.on;
+    const anyOn = Object.values(this.state.lamps).some((l) => l.on);
     btn.textContent = t(anyOn ? 'all_off' : 'all_on');
   }
 
