@@ -79,12 +79,11 @@ async function boot() {
   }
 
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = Math.pow(2, state.exposure) * 0.96;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const setExposure = (ev) => { renderer.toneMappingExposure = Math.pow(2, ev) * 0.67; };
+  setExposure(state.exposure);
 
   setProgress(0.50, 'l_scene');
 
@@ -101,7 +100,7 @@ async function boot() {
   pmrem.dispose();
 
   // Build BOTH furnished luxury rooms + lush European garden outside windows!
-  const rooms = createRoomsManager();
+  const rooms = await createRoomsManager();
   scene.add(rooms.root);
   rooms.setRoom(state.room);
   rooms.setShowFurniture(state.showFurniture !== false);
@@ -145,13 +144,14 @@ async function boot() {
     fixtureHolder.rotation.y = (f.rotDeg * Math.PI) / 180;
     fixtureHolder.scale.setScalar(f.scale);
     fixtureHolder.updateMatrixWorld(true);
-    renderer.shadowMap.needsUpdate = true;
+    refreshShadows();
   }
 
   function mountFixtureObject(obj, mount) {
     while (fixtureHolder.children.length) fixtureHolder.remove(fixtureHolder.children[0]);
     activeFixture = obj;
     activeMount = mount || 'ceiling';
+    rooms.setMount(activeMount);
     // Measure true unscaled 3D bounding box (meters -> cm) for exact centimeter sizing!
     fixtureHolder.scale.setScalar(1);
     fixtureHolder.rotation.set(0, 0, 0);
@@ -166,6 +166,18 @@ async function boot() {
     activeBaseDims = { wCm, dCm, hCm, spanCm: Math.max(wCm, dCm, 5) };
     placeFixture();
     applyAllLamps();
+  }
+
+  // The scene is static while the camera moves. Refresh the light maps only
+  // when a caster or light moves, including room and furniture changes.
+  function refreshShadows() {
+    sunLight.shadow.needsUpdate = true;
+    activeFixture?.group.traverse((object) => {
+      if (object.isLight && object.castShadow) {
+        object.shadow.autoUpdate = false;
+        object.shadow.needsUpdate = true;
+      }
+    });
   }
 
   let loadSeq = 0;
@@ -245,29 +257,28 @@ async function boot() {
   const sky = new SkySystem();
   scene.add(sky.mesh);
 
-  // Directional Sun / Moon shining crisp mullion sunbeams through mansion casement windows!
-  // shadowMap.autoUpdate = false -> razor-sharp 2048² sun shadows at 0 ms/frame overhead!
-  const sunLight = new THREE.DirectionalLight('#fff0d6', 5.2);
+  // Directional Sun / Moon shining across garden & through mansion windows
+  const sunLight = new THREE.DirectionalLight('#ffdcb0', 3.6);
   sunLight.castShadow = true;
+  sunLight.shadow.autoUpdate = false;
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.left = -6.5;
-  sunLight.shadow.camera.right = 6.5;
-  sunLight.shadow.camera.top = 6.5;
-  sunLight.shadow.camera.bottom = -3.5;
+  sunLight.shadow.camera.left = -7.4;
+  sunLight.shadow.camera.right = 7.4;
+  sunLight.shadow.camera.top = 7.4;
+  sunLight.shadow.camera.bottom = -7.4;
   sunLight.shadow.camera.near = 1.5;
   sunLight.shadow.camera.far = 32.0;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.025;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.03;
   sunLight.shadow.radius = 2.5;
-  sunLight.target.position.set(0, 1.3, 0);
+  sunLight.target.position.set(0, 1.2, 0);
   scene.add(sunLight, sunLight.target);
 
-  // Real-time simulated sunlit floor GI bounce light (warm sunlit glow bouncing off marble floor onto furniture & ceiling!)
-  const sunBounceLight = new THREE.PointLight('#fff1d9', 6.0, 14, 1.4);
-  sunBounceLight.position.set(1.8, 0.85, 0.4);
+  // Warm daylight reflected off the floor below the windows.
+  const sunBounceLight = new THREE.PointLight('#fff1d9', 0, 14, 1.4);
   scene.add(sunBounceLight);
 
-  const hemiLight = new THREE.HemisphereLight('#e8f2ff', '#7d6c5a', 0.30);
+  const hemiLight = new THREE.HemisphereLight('#dce9fa', '#665445', 0.32);
   scene.add(hemiLight);
 
   let lastDay = 0.85;
@@ -276,10 +287,10 @@ async function boot() {
   const syncAmbient = () => {
     const mainBr = state.lamps.main.on ? state.lamps.main.brightness : 0;
     const coveBr = state.lamps.cove.on ? state.lamps.cove.brightness : 0;
-    const indoor = mainBr * 0.09 + coveBr * 0.07;
-    hemiLight.groundColor.set(lastDay > 0.25 ? '#7c6a58' : indoor > 0.02 ? '#543e2a' : '#141216');
-    hemiLight.intensity = 0.03 + lastDay * 0.24 * lastCloudDim + indoor;
-    scene.environmentIntensity = Math.max(0.06, sky.envIntensity * 1.15 + indoor * 1.15);
+    const indoor = mainBr * 0.10 + coveBr * 0.08;
+    hemiLight.groundColor.set(lastDay > 0.25 ? '#6e5c4c' : indoor > 0.02 ? '#543e2a' : '#141216');
+    hemiLight.intensity = 0.03 + lastDay * 0.26 * lastCloudDim + indoor;
+    scene.environmentIntensity = Math.max(0.06, sky.envIntensity * 0.66 + indoor * 0.6);
   };
 
   const applySky = () => {
@@ -287,9 +298,9 @@ async function boot() {
     lastDay = THREE.MathUtils.smoothstep(sol.elevDeg, -6, 16);
     lastCloudDim = 1.0 - state.clouds * 0.38;
 
-    sunLight.position.copy(sky.sunDir).multiplyScalar(18);
+    sunLight.position.copy(sunLight.target.position).addScaledVector(sky.sunDir, 18);
     sunLight.color.copy(sky.sunColor);
-    sunLight.intensity = sky.sunIntensity * 1.25;
+    sunLight.intensity = sky.sunIntensity * 2.25;
 
     // Position warm floor GI bounce opposite the incoming sun azimuth
     sunBounceLight.position.set(
@@ -298,18 +309,18 @@ async function boot() {
       THREE.MathUtils.clamp(-sky.sunDir.z * 1.6, -1.8, 1.8)
     );
     sunBounceLight.color.copy(sky.sunColor).lerp(new THREE.Color('#fff6e6'), 0.45);
-    sunBounceLight.intensity = lastDay * lastCloudDim * (1.0 - state.clouds * 0.45) * 6.5;
+    sunBounceLight.intensity = lastDay * lastCloudDim * (1.0 - state.clouds * 0.45) * 1.8;
 
     const portalCol = new THREE.Color('#182442').lerp(
-      sky.sunColor.clone().lerp(new THREE.Color('#f2f7ff'), 0.65),
+      sky.sunColor.clone().lerp(new THREE.Color('#eef5ff'), 0.65),
       lastDay
     );
-    rooms.setPortalDaylight(portalCol, 0.04 + lastDay * 2.8 * lastCloudDim);
+    rooms.setPortalDaylight(portalCol, 0.04 + lastDay * 3.8 * lastCloudDim);
     rooms.setVistaTime(sol.elevDeg, state.clouds);
     hemiLight.color.copy(portalCol);
 
     syncAmbient();
-    renderer.shadowMap.needsUpdate = true;
+    sunLight.shadow.needsUpdate = true;
   };
 
   const applyAllLamps = () => {
@@ -504,13 +515,13 @@ async function boot() {
       controller.goView('room', false);
       state.view = 'room';
       ui?.syncFixtureSliders();
-      renderer.shadowMap.needsUpdate = true;
+      refreshShadows();
       saveState(state);
       ui?.showHint(t(roomId === 'staircase' ? 'rm_staircase_full' : 'rm_living_full'));
     },
     onToggleFurniture: (visible) => {
       rooms.setShowFurniture(visible);
-      renderer.shadowMap.needsUpdate = true;
+      refreshShadows();
       saveState(state);
     },
     onSelectCategory: async (catId) => {
@@ -654,7 +665,7 @@ async function boot() {
       saveState(state);
     },
     onExposure: (ev) => {
-      renderer.toneMappingExposure = Math.pow(2, ev) * 0.96;
+      setExposure(ev);
       saveState(state);
     },
     onUndo: () => doUndo(),
@@ -682,7 +693,7 @@ async function boot() {
       controller.setEyeLevel(state.eyeLevel);
       controller.setFov(state.fov);
       controller.goView('room', true);
-      renderer.toneMappingExposure = Math.pow(2, state.exposure) * 0.96;
+      setExposure(state.exposure);
       applySky();
       applyAllLamps();
       useSSGI = canSSGI && state.denoise;

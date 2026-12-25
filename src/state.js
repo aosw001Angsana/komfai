@@ -14,13 +14,13 @@ export function defaultState() {
     quality: 'auto',
     denoise: false, // Optional SSGI (off by default for locked 60 FPS)
     showStats: true,
-    compass: 175,
-    exposure: 0.04,
+    compass: 153,
+    exposure: -0.15,
     eyeLevel: 1.70,
-    fov: 62,
+    fov: 65,
     view: 'room',
-    time: 15.1, // bright sunny afternoon sunbeams streaming diagonally through casement windows!
-    clouds: 0.14,
+    time: 16.75, // warm golden afternoon showroom light (highlights golden cove LEDs + sparkling crystals!)
+    clouds: 0.22,
     playing: false,
     floorStyle: 'marble', // marble | terrazzo | oak
     fixture: {

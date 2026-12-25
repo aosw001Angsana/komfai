@@ -128,8 +128,8 @@ export class SkySystem {
 
     const nightZen = new THREE.Color(0.008, 0.014, 0.034);
     const nightHor = new THREE.Color(0.018, 0.028, 0.056);
-    const dayZen = new THREE.Color(0.24, 0.56, 1.15).multiplyScalar(1.0 - this.clouds * 0.36);
-    const dayHor = new THREE.Color(0.84, 0.94, 1.08).multiplyScalar(1.0 - this.clouds * 0.22);
+    const dayZen = new THREE.Color(0.48, 0.94, 1.64).multiplyScalar(1.0 - this.clouds * 0.36);
+    const dayHor = new THREE.Color(2.26, 2.4, 2.61).multiplyScalar(1.0 - this.clouds * 0.22);
 
     this._zenith.copy(nightZen).lerp(dayZen, day);
     this._horizon.copy(nightHor).lerp(dayHor, day);

@@ -308,12 +308,14 @@ export class FloorTextureSet {
       rCtx.fillStyle = 'rgb(200,200,200)';
       rCtx.fillRect(0, 0, S, S);
 
-      const cols = 8, cell = S / cols;
-      const drawPlank = (x, y, w, h, vert) => {
+      const cols = 16, cell = S / cols;
+      const drawPlank = (x, y, w, h, vert, rand) => {
         const tone = (rand() - 0.5) * 28;
-        const r = clampByte(br + tone), g = clampByte(bg + tone * 0.85), b = clampByte(bb + tone * 0.7);
+        const r = clampByte(br * 0.82 + tone);
+        const g = clampByte(bg * 0.65 + tone * 0.85);
+        const b = clampByte(bb * 0.49 + tone * 0.7);
         dCtx.fillStyle = `rgb(${r},${g},${b})`;
-        dCtx.fillRect(x + 1, y + 1, w - 2, h - 2);
+        dCtx.fillRect(x + 0.32, y + 0.32, w - 0.64, h - 0.64);
         dCtx.save();
         dCtx.beginPath(); dCtx.rect(x + 1, y + 1, w - 2, h - 2); dCtx.clip();
         for (let i = 0; i < 12; i++) {
@@ -338,11 +340,21 @@ export class FloorTextureSet {
         rCtx.fillRect(x + 1.5, y + 1.5, w - 3, h - 3);
       };
 
-      for (let gy = -2; gy < cols + 2; gy++) {
-        for (let gx = -2; gx < cols + 2; gx++) {
-          const phase = ((gx + gy) % 2 + 2) % 2;
-          if (phase === 0 && (((gx - gy) % 4) + 4) % 4 === 0) drawPlank(gx * cell, gy * cell, cell * 2, cell, false);
-          else if (phase === 1 && (((gx - gy) % 4) + 4) % 4 === 1) drawPlank(gx * cell, gy * cell, cell, cell * 2, true);
+      // A horizontal board covers diagonals 0–3, the adjoining upright
+      // covers 7–4. Wrap boundary boards with the same grain and tint.
+      const boardLength = cell * 4;
+      for (let gy = 0; gy < cols; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+          const diagonal = (gx - gy + cols) % 8;
+          if (diagonal !== 0 && diagonal !== 7) continue;
+          const vertical = diagonal === 7;
+          const w = vertical ? cell : boardLength;
+          const h = vertical ? boardLength : cell;
+          const x = gx * cell, y = gy * cell;
+          const seed = ((gy * cols + gx) + 1) * 1739;
+          drawPlank(x, y, w, h, vertical, rng(seed));
+          if (x + w > S) drawPlank(x - S, y, w, h, vertical, rng(seed));
+          if (y + h > S) drawPlank(x, y - S, w, h, vertical, rng(seed));
         }
       }
 
@@ -454,6 +466,31 @@ export function createWovenBump() {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(8, 8);
   return tex;
+}
+
+// Tint recessed edges and give broad, uniformly lit surfaces a little variation.
+export function createSurfaceTexture(edgeDepth, grain) {
+  const size = 512;
+  const [canvas, ctx] = makeCanvas(size, size);
+  const rand = rng(5188);
+  const img = ctx.createImageData(size, size);
+  const falloff = Array.from({ length: size }, (_, i) => {
+    const distance = Math.min(i, size - i - 1) / size;
+    return 1 - edgeDepth * (0.65 * Math.exp(-distance * 12) + 0.35 * Math.exp(-distance * 60));
+  });
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const offset = (y * size + x) * 4;
+      const noise = (rand() - 0.5) * grain;
+      const value = falloff[x] * falloff[y] * (247 - grain / 3 + noise);
+      img.data[offset] = img.data[offset + 1] = img.data[offset + 2] = value;
+      img.data[offset + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
 }
 
 // ── Photorealistic Diamond-Tufted Velvet Bump & Micro-Nap Roughness ────────

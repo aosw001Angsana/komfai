@@ -17,7 +17,7 @@ export class Controller {
     this.yaw = 0;
     this.pitch = 0.14;
     this.eyeLevel = 1.70;
-    this.fov = 62;
+    this.fov = camera.fov;
 
     this.anim = null;
     this.keys = new Set();
@@ -100,7 +100,14 @@ export class Controller {
     const r = this.canvas.getBoundingClientRect();
     this.ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(this.ndc, this.camera);
-    return this.ray.intersectObjects(objects, true);
+    // Hidden rooms and furnishings must not intercept clicks on visible objects.
+    const targets = [];
+    for (const root of objects) {
+      root.traverseVisible((object) => {
+        if (object.isMesh) targets.push(object);
+      });
+    }
+    return this.ray.intersectObjects(targets, false);
   }
 
   _bindEvents() {

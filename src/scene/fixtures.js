@@ -61,8 +61,8 @@ function makeFixtureMaterials(metalMat) {
 }
 
 function finalizeFixture(root, parts, mats, lightY, lightIntensity, lightDist) {
-  const tag = (mesh) => {
-    mesh.castShadow = true;
+  const tag = (mesh, castShadow = true) => {
+    mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     mesh.userData = { thing: 'chandelier', lamp: 'main', movable: 'fixture' };
     root.add(mesh);
@@ -71,13 +71,11 @@ function finalizeFixture(root, parts, mats, lightY, lightIntensity, lightDist) {
   if (parts.metal.length) tag(new THREE.Mesh(mergeGeometries(parts.metal, false), mats.metalMat));
   if (parts.crystal.length) {
     const cm = new THREE.Mesh(mergeGeometries(parts.crystal, false), mats.crystalMat);
-    cm.castShadow = false;
-    tag(cm);
+    tag(cm, false);
   }
   if (parts.opal.length) {
     const om = new THREE.Mesh(mergeGeometries(parts.opal, false), mats.opalMat);
-    om.castShadow = false;
-    tag(om);
+    tag(om, false);
   }
   if (parts.candle?.length) tag(new THREE.Mesh(mergeGeometries(parts.candle, false), mats.candleMat));
   if (parts.shade?.length) tag(new THREE.Mesh(mergeGeometries(parts.shade, false), mats.shadeMat));
@@ -493,7 +491,8 @@ export function createCategoryFixture(categoryId, metalMat, roomHeight = 5.4, va
     default:                built = buildClassic(metalMat); break;
   }
   if (variant !== 0 && categoryId !== 'sling') {
-    built.group.rotation.y = variant * (Math.PI / 6);
+    // Wall brackets stay flush with the mounting surface.
+    if (categoryId !== 'wall') built.group.rotation.y = variant * (Math.PI / 6);
     built.group.scale.setScalar(scaleVar);
   }
   return built;

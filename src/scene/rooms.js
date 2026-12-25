@@ -1,13 +1,7 @@
 import * as THREE from 'three/webgpu';
-import {
-  TileTextureSet,
-  FloorTextureSet,
-  MarbleTexture,
-  createPlasterBump,
-  createCalacattaFloorTextures,
-  createWovenBump,
-} from './textures.js';
+import { FloorTextureSet, MarbleTexture, createCalacattaFloorTextures, createPlasterBump, createSurfaceTexture } from './textures.js';
 import { DEFAULT_MATERIALS, METALS } from './palette.js';
+import { addContact, addPainting, block, books, createInteriorMaterials, loadRoomTextures, place, vase } from './interior.js';
 import { createOutdoorGarden } from './garden.js';
 import { createLivingFurniture, createStaircaseFurniture } from './furniture.js';
 
@@ -16,15 +10,15 @@ export const ROOM_SPECS = {
     id: 'staircase',
     w: 7.6,
     h: 6.2,
-    d: 7.4,
+    d: 10.7,
     mountCeiling: [0, 6.35, -0.35],
-    mountWall: [0, 2.25, -3.55],
+    mountWall: [0.05, 1.88, -2.984],
     mountFloor: [-1.15, 0, 0.95],
     defaultCategory: 'sling',
     views: {
-      room:       { pos: [0.0, 1.72, 3.48],   yaw: 0.0,   pitch: 0.21 },
+      room:       { pos: [0.0, 1.74, 4.97],   yaw: 0.0,   pitch: 0.249 },
       chandelier: { pos: [1.55, 3.65, 1.65],  yaw: 0.68,  pitch: 0.14 },
-      balcony:    { pos: [-1.85, 4.45, -1.65], yaw: -2.42, pitch: -0.16 },
+      balcony:    { pos: [-1.85, 4.45, -3.65], yaw: -2.42, pitch: -0.16 },
       window:     { pos: [0.55, 1.78, 1.18],  yaw: 1.06,  pitch: 0.04 },
     },
   },
@@ -32,114 +26,19 @@ export const ROOM_SPECS = {
     id: 'living',
     w: 8.2,
     h: 4.9,
-    d: 8.0,
+    d: 10.4,
     mountCeiling: [0, 5.16, -0.25],
-    mountWall: [0, 2.35, -3.82],
-    mountFloor: [-2.38, 0, 0.45],
+    mountWall: [0, 2.13, -5.195],
+    mountFloor: [-2.54, 0, -0.68],
     defaultCategory: 'modern_luxury',
     views: {
-      room:       { pos: [0.0, 1.66, 3.82],   yaw: 0.0,   pitch: 0.08 },
+      room:       { pos: [0.0, 1.62, 4.82],   yaw: 0.0,   pitch: 0.135 },
       chandelier: { pos: [1.65, 2.65, 1.65],  yaw: 0.72,  pitch: 0.14 },
       balcony:    { pos: [-2.65, 1.72, 2.45], yaw: -0.66, pitch: 0.06 },
       window:     { pos: [-0.75, 1.62, 1.25], yaw: -1.32, pitch: 0.03 },
     },
   },
 };
-
-// Procedural marble floor with luxury geometric emerald & gold inlay for Room 2 (photo #2)
-function createLuxuryInlayFloorTexture(baseHex = '#ede9e0', accentHex = '#234a37') {
-  const S = 1024;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, S, S);
-
-  // Subtle architectural stone tile seams on outer perimeter
-  ctx.strokeStyle = 'rgba(130, 122, 110, 0.22)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 8; i++) {
-    const p = (i / 8) * S;
-    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
-  }
-
-  // Delicate warm marble veining
-  let s = 4412;
-  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  for (let i = 0; i < 48; i++) {
-    let x = rnd() * S, y = 0;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.strokeStyle = `rgba(128,118,104,${0.08 + rnd() * 0.12})`;
-    ctx.lineWidth = 1 + rnd() * 3.5;
-    for (let k = 0; k < 16; k++) { x += (rnd() - 0.45) * 65; y += S / 15; ctx.lineTo(x, y); }
-    ctx.stroke();
-  }
-
-  // Deep emerald & brushed-gold geometric rug inlay border in center (signature photo #2 look)
-  ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 18;
-  ctx.strokeRect(128, 128, S - 256, S - 256);
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#b49456';
-  ctx.strokeRect(156, 156, S - 312, S - 312);
-
-  // Crisp emerald quatrefoil / botanical geometric petals inside inlay carpet
-  const step = 112;
-  ctx.strokeStyle = 'rgba(35, 74, 55, 0.65)';
-  ctx.fillStyle = 'rgba(35, 74, 55, 0.32)';
-  ctx.lineWidth = 3;
-  for (let gx = 184; gx < S - 184; gx += step) {
-    for (let gy = 184; gy < S - 184; gy += step) {
-      const cx = gx + step / 2, cy = gy + step / 2;
-      ctx.beginPath(); ctx.ellipse(cx, cy, step * 0.43, step * 0.17, Math.PI / 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(cx, cy, step * 0.43, step * 0.17, -Math.PI / 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fillStyle = '#b49456'; ctx.fill();
-      ctx.fillStyle = 'rgba(35, 74, 55, 0.32)';
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-// Procedural warm classical gallery oil painting texture (for upper mezzanine in photo #1)
-function createGalleryArtTexture(variant = 0) {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  if (variant === 0) {
-    grad.addColorStop(0, '#5a3d28');
-    grad.addColorStop(0.55, '#8c5c34');
-    grad.addColorStop(1, '#312015');
-  } else {
-    grad.addColorStop(0, '#4d5d6b');
-    grad.addColorStop(0.5, '#b88552');
-    grad.addColorStop(1, '#3b2919');
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Soft impressionistic brushwork highlights
-  const blobs = variant === 0
-    ? [['#d89a56', 128, 122, 62], ['#b64e36', 105, 132, 34], ['#e8c682', 148, 112, 28], ['#4d6c44', 128, 168, 46]]
-    : [['#f2c57e', 140, 108, 52], ['#6e4d30', 95, 175, 72], ['#4a3520', 180, 185, 68], ['#d89b55', 128, 130, 32]];
-  blobs.forEach(([col, x, y, r]) => {
-    const rg = ctx.createRadialGradient(x, y, 4, x, y, r);
-    rg.addColorStop(0, col);
-    rg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  });
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function addMoldingBox(parent, cx, cy, z, rw, rh, t, mat, rotY = 0) {
   const g = new THREE.Group();
@@ -154,38 +53,179 @@ function addMoldingBox(parent, cx, cy, z, rw, rh, t, mat, rotY = 0) {
   parent.add(g);
 }
 
+function addSconce(parent, mats, x, y, z) {
+  const wash = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 2.34), mats.sconceGlow);
+  wash.position.set(x, y, z + 0.012);
+  wash.raycast = () => {};
+  parent.add(wash);
+  block(parent, mats.walnut, x, y, z + 0.037, 0.125, 0.67, 0.074, 0.025);
+  block(parent, mats.antiqueBrass, x, y, z + 0.075, 0.065, 0.77, 0.06);
+  place(parent, new THREE.CylinderGeometry(0.043, 0.043, 0.48, 16), mats.coveLed, x, y, z + 0.13);
+  for (const end of [-0.25, 0.25]) {
+    place(parent, new THREE.CylinderGeometry(0.052, 0.052, 0.036, 16), mats.antiqueBrass, x, y + end, z + 0.13);
+  }
+}
+
+function addNiche(parent, mats, x, z) {
+  const cabinet = new THREE.Group();
+  cabinet.position.set(x, 0, z);
+  parent.add(cabinet);
+  const side = Math.sign(x);
+  const width = 1.22;
+  const radius = width / 2;
+  const top = 3.12;
+  const arch = new THREE.Shape();
+  arch.moveTo(-radius, 0.6);
+  arch.lineTo(radius, 0.6);
+  arch.absarc(0, top, radius, 0, Math.PI, false);
+  arch.closePath();
+  place(cabinet, new THREE.ShapeGeometry(arch), mats.nicheBack, 0, 0, 0.025);
+  const surround = new THREE.TorusGeometry(radius, 0.046, 10, 48, Math.PI);
+  place(cabinet, surround, mats.wood, 0, top, 0.259);
+  const reveal = new THREE.CylinderGeometry(radius, radius, 0.24, 48, 1, true, 0, Math.PI);
+  reveal.rotateZ(Math.PI / 2).rotateY(Math.PI / 2);
+  place(cabinet, reveal, mats.wood, 0, top, 0.138);
+  for (const dx of [-radius, radius]) {
+    block(cabinet, mats.wood, dx, top / 2, 0.15, 0.092, top, 0.31, 0.01);
+  }
+  block(cabinet, mats.walnut, 0, 0.36, 0.17, width, 0.72, 0.34);
+  for (const dx of [-0.28, 0.28]) {
+    block(cabinet, mats.wood, dx, 0.38, 0.34, 0.54, 0.63, 0.035, 0.012);
+    block(cabinet, mats.antiqueBrass, dx * 0.25, 0.48, 0.37, 0.02, 0.17, 0.04);
+  }
+  for (const y of [0.75, 1.5, 2.25, 3.0]) {
+    block(cabinet, mats.wood, 0, y - 0.03, 0.161, 1.15, 0.06, 0.32, 0.01);
+    block(cabinet, mats.coveLed, 0, y - 0.063, 0.202, 1.07, 0.012, 0.024).castShadow = false;
+    if (y > 0.75) {
+      const wash = new THREE.Mesh(new THREE.PlaneGeometry(1.11, 0.64), mats.sconceGlow);
+      wash.position.set(0, y - 0.324, 0.033);
+      wash.raycast = () => {};
+      cabinet.add(wash);
+    }
+  }
+  vase(cabinet, mats.ceramic, side * 0.16, 0.75, 0.17, 0.14, 0.48);
+  vase(cabinet, mats.ink, -side * 0.12, 0.75, 0.19, 0.09, 0.26);
+  books(cabinet, mats, side * 0.22, 1.5, 0.16);
+  vase(cabinet, mats.celadon, -side * 0.23, 1.5, 0.18, 0.115, 0.32);
+  vase(cabinet, mats.ceramic, -side * 0.08, 2.25, 0.16, 0.155, 0.49);
+  place(cabinet, new THREE.TorusGeometry(0.18, 0.039, 12, 36), mats.antiqueBrass, 0, 3.215, 0.17);
+}
+
+function addSalonWall(parent, mats, z) {
+  const decor = new THREE.Group();
+  parent.add(decor);
+  for (const side of [-1, 1]) {
+    addNiche(parent, mats, side * 2.08, z);
+    addSconce(decor, mats, side * 1.22, 2.11, z);
+    block(parent, mats.trim, side * 2.79, 2.38, z + 0.08, 0.13, 4.76, 0.16);
+    block(parent, mats.trim, side * 2.79, 4.47, z + 0.13, 0.23, 0.23, 0.26);
+  }
+  addMoldingBox(parent, 0, 2.48, z, 2.74, 3.75, 0.032, mats.trim);
+  addPainting(decor, mats, 0, 2.13, z + 0.005, 1.98);
+  block(parent, mats.walnut, 0, 0.37, z + 0.246, 2.7, 0.74, 0.49, 0.035);
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 0.663;
+    block(parent, mats.wood, x, 0.41, z + 0.496, 0.655, 0.6, 0.02);
+    block(parent, mats.antiqueBrass, x, 0.57, z + 0.519, 0.15, 0.015, 0.025);
+  }
+  block(parent, mats.stone, 0, 0.775, z + 0.26, 2.81, 0.07, 0.52, 0.018);
+  vase(parent, mats.ink, -0.92, 0.81, z + 0.31, 0.146, 0.44);
+  books(parent, mats, 0.86, 0.81, z + 0.26);
+
+  // Framed glass door and upper landing at the head of the stair.
+  block(parent, mats.door, 3.44, 1.46, z + 0.045, 1.13, 2.92, 0.09);
+  block(parent, mats.doorGlass, 3.44, 1.48, z + 0.09, 0.92, 2.61, 0.04);
+  block(parent, mats.frame, 3.44, 1.48, z + 0.118, 0.036, 2.61, 0.026);
+  for (const y of [0.85, 1.48, 2.11]) {
+    block(parent, mats.frame, 3.44, y, z + 0.118, 0.92, 0.036, 0.026);
+  }
+  block(parent, mats.antiqueBrass, 3.96, 1.14, z + 0.125, 0.038, 0.32, 0.067);
+  block(parent, mats.walnut, -3.48, 3.49, z + 0.04, 1.13, 2.03, 0.08);
+  block(parent, mats.door, -3.48, 3.47, z + 0.085, 0.98, 1.92, 0.029);
+  addMoldingBox(parent, -3.48, 3.5, z + 0.1, 0.76, 1.63, 0.034, mats.trim);
+  block(parent, mats.antiqueBrass, -3.83, 3.4, z + 0.15, 0.026, 0.26, 0.046);
+  return decor;
+}
+
+function addDrapes(parent, mats, x, height, facing) {
+  // Pleats fan out at the hem and gather into tighter folds near the track.
+  for (const side of [-1, 1]) {
+    const cloth = new THREE.PlaneGeometry(1, 1, 68, 20);
+    const pos = cloth.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i);
+      const v = pos.getY(i) + 0.5;
+      const fold = u * 37 + Math.sin(v * 4 + side) * 0.27 + Math.sin(u * 9);
+      const drop = (1 - v) ** 3;
+      const width = 0.92 + 0.22 * drop;
+      const depth = Math.sin(fold) * 0.057 + Math.sin(fold * 2 + 0.6) * 0.013;
+      pos.setXYZ(i, u * width, v * (height - 0.23) + 0.04 + 0.019 * Math.sin(fold) * drop, depth * (1 + drop * 0.47));
+    }
+    cloth.computeVertexNormals();
+    const panel = place(parent, cloth, mats.curtain, x + facing * 0.16, 0, side * 1.89 - facing * 0.05);
+    panel.rotation.y = facing * Math.PI / 2;
+  }
+  block(parent, mats.trim, x + facing * 0.09, height - 0.2, 0, 0.36, 0.18, 5.25);
+  const center = -facing * 0.05;
+  const bottom = 0.36;
+  const top = height - 0.30;
+  const mid = (bottom + top) / 2;
+  const frameX = x - facing * 0.14;
+  const glass = place(parent, new THREE.PlaneGeometry(3.4, top - bottom), mats.windowGlass,
+    frameX - facing * 0.06, mid, center);
+  glass.rotation.y = facing * Math.PI / 2;
+  glass.castShadow = false;
+  for (const offset of [-1.66, 0, 1.66]) {
+    block(parent, mats.frame, frameX, mid, center + offset, 0.12, top - bottom, 0.085);
+  }
+  for (const y of [bottom + 0.04, 1.31, 3.4, top - 0.04]) {
+    block(parent, mats.frame, frameX, y, center, 0.10, 0.064, 3.4);
+  }
+  block(parent, mats.antiqueBrass, frameX + facing * 0.075, 1.2, center, 0.035, 0.14, 0.024);
+  block(parent, mats.frame, x - facing * 0.04, bottom, center, 0.42, 0.06, 3.66, 0.012);
+  place(parent, new THREE.CylinderGeometry(0.042, 0.038, 0.085, 16), mats.sillCup,
+    x, bottom + 0.073, center - 0.85);
+  vase(parent, mats.sillVase, x, bottom + 0.03, center + 0.92, 0.075, 0.19);
+  for (const side of [-1, 1]) {
+    const sheer = place(parent, new THREE.PlaneGeometry(0.55, top - bottom), mats.sheerVoile,
+      x + facing * 0.025, mid, center + side * 1.43);
+    sheer.rotation.y = facing * Math.PI / 2;
+    sheer.castShadow = false;
+  }
+  const pole = place(parent, new THREE.CylinderGeometry(0.018, 0.018, 4.9, 10),
+    mats.antiqueBrass, x + facing * 0.16, top - 0.025, center);
+  pole.rotation.x = Math.PI / 2;
+}
+
+
 // Builds BOTH luxury mansion rooms and manages instant zero-reload switching between them
-export function createRoomsManager() {
+export async function createRoomsManager() {
+  const textures = await loadRoomTextures();
   const root = new THREE.Group();
 
-  const tileTex = new TileTextureSet();
   const floorTex = new FloorTextureSet();
+  const calacatta = createCalacattaFloorTextures('#ffffff');
   const marbleTex = new MarbleTexture();
+  marbleTex.update(DEFAULT_MATERIALS.sill);
   const plasterBump = createPlasterBump();
-  const wovenBump = createWovenBump();
-  const calacatta = createCalacattaFloorTextures('#f1ede5');
-  const inlayTex = createLuxuryInlayFloorTexture('#ede9e0', '#1e4231');
-  const artTex1 = createGalleryArtTexture(0);
-  const artTex2 = createGalleryArtTexture(1);
-
-  tileTex.update({ color: '#ece7dc', groutColor: '#cdc6b8', shape: 'metro', handmade: 0.45, grout: 0.0025, finish: 'satin' });
-  floorTex.update('#d9d2c5', 'terrazzo');
-  marbleTex.update('#eeeae2', 0.48);
-
-  // Shared customizable photorealistic architectural materials across both luxury rooms
+  const plasterTone = createSurfaceTexture(0.37, 13);
+  // Shared customizable architectural materials across both luxury rooms
   const mats = {
+    ...createInteriorMaterials(textures),
     wall: new THREE.MeshStandardMaterial({
-      color: '#e5ddd0',
+      color: '#dfd6c7',
+      map: plasterTone,
       roughness: 0.86,
       bumpMap: plasterBump,
       bumpScale: 0.005,
     }),
     nicheBack: new THREE.MeshStandardMaterial({
-      color: '#d8cfc0',
+      color: '#856244',
+      map: createSurfaceTexture(0.48, 15),
       roughness: 0.88,
     }),
-    trim: new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: 0.30 }),
-    ceiling: new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.90 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.34 }),
+    ceiling: new THREE.MeshStandardMaterial({ color: '#f0ebe1', map: plasterTone, roughness: 0.90 }),
     floor: new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       map: calacatta.map,
@@ -195,36 +235,19 @@ export function createRoomsManager() {
       clearcoat: 0.45,
       clearcoatRoughness: 0.14,
     }),
-    inlayFloor: new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      map: inlayTex,
-      roughnessMap: calacatta.roughnessMap,
-      roughness: 0.88,
-      metalness: 0.04,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.16,
-    }),
+    stone: new THREE.MeshStandardMaterial({ map: marbleTex.map, roughness: 0.3 }),
     metal: new THREE.MeshStandardMaterial({
       color: METALS.brass.color,
       metalness: METALS.brass.metalness,
       roughness: METALS.brass.roughness,
     }),
-    iron: new THREE.MeshStandardMaterial({ color: '#1b1a1d', metalness: 0.72, roughness: 0.30 }),
-    wood: new THREE.MeshStandardMaterial({ color: '#452819', roughness: 0.34 }),
-    curtain: new THREE.MeshPhysicalMaterial({
-      color: '#d5c7b7',
-      roughness: 0.88,
-      sheen: 0.45,
-      sheenRoughness: 0.70,
-      bumpMap: wovenBump,
-      bumpScale: 0.007,
-      side: THREE.DoubleSide,
-    }),
+    iron: new THREE.MeshStandardMaterial({ color: '#1b1a1d', metalness: 0.72, roughness: 0.32 }),
+    curtain: new THREE.MeshStandardMaterial({ color: '#b79b7e', map: createSurfaceTexture(0.26, 24), roughness: 0.92, side: THREE.DoubleSide }),
     sheerVoile: new THREE.MeshPhysicalMaterial({
       color: '#fcfaf5',
       roughness: 0.90,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.18, depthWrite: false,
       side: THREE.DoubleSide,
     }),
     windowGlass: new THREE.MeshBasicMaterial({
@@ -247,15 +270,12 @@ export function createRoomsManager() {
       emissiveIntensity: 0.55,
       roughness: 0.85,
     }),
-    frame: new THREE.MeshStandardMaterial({ color: '#f8f6f1', roughness: 0.26 }),
+    frame: new THREE.MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.36 }),
     door: new THREE.MeshStandardMaterial({ color: DEFAULT_MATERIALS.door, roughness: 0.45 }),
-    doorGlass: new THREE.MeshPhysicalMaterial({ color: '#343b42', roughness: 0.12, metalness: 0.35, clearcoat: 0.8 }),
-    bronze: new THREE.MeshStandardMaterial({ color: '#61432a', metalness: 0.70, roughness: 0.28 }),
-    darkFluted: new THREE.MeshStandardMaterial({ color: '#222427', roughness: 0.42, metalness: 0.18 }),
-    darkWood: new THREE.MeshStandardMaterial({ color: '#2e1d14', roughness: 0.32 }),
-    ceramic: new THREE.MeshPhysicalMaterial({ color: '#efe9de', roughness: 0.26, clearcoat: 0.4 }),
-    art1: new THREE.MeshStandardMaterial({ map: artTex1, roughness: 0.62 }),
-    art2: new THREE.MeshStandardMaterial({ map: artTex2, roughness: 0.62 }),
+    doorGlass: new THREE.MeshStandardMaterial({ color: '#394046', roughness: 0.18, metalness: 0.28 }),
+    bronze: new THREE.MeshStandardMaterial({ color: '#61432a', metalness: 0.68, roughness: 0.32 }),
+    darkFluted: new THREE.MeshStandardMaterial({ color: '#242629', roughness: 0.44, metalness: 0.18 }),
+    ceramic: new THREE.MeshStandardMaterial({ color: '#eee5d5', roughness: 0.38 }),
   };
 
   const coveLights = [];
@@ -281,6 +301,7 @@ export function createRoomsManager() {
     frontWall.position.set(0, h / 2, hd + 0.12); frontWall.receiveShadow = true;
     const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, h, d + 0.4), mats.wall);
     rightWall.position.set(hw + 0.12, h / 2, 0); rightWall.receiveShadow = true;
+    backWall.castShadow = frontWall.castShadow = rightWall.castShadow = true;
     stairRoom.add(backWall, frontWall, rightWall);
 
     // Left wall with tall sunlit classical arched window opening
@@ -297,20 +318,25 @@ export function createRoomsManager() {
     leftWall.castShadow = true; leftWall.receiveShadow = true;
     stairRoom.add(leftWall);
 
-    // Real architectural white-timber casement mullions, marble sill & brass latch on Room 1 left arched window!
-    const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.11, 4.85, 0.085), mats.frame);
-    lFrame.position.set(-hw - 0.14, 3.25, -0.8); lFrame.castShadow = true;
-    const lMid = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 2.6), mats.frame);
-    lMid.position.set(-hw - 0.14, 2.75, -0.8); lMid.castShadow = true;
-    const lTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 2.6), mats.frame);
-    lTop.position.set(-hw - 0.14, 4.45, -0.8); lTop.castShadow = true;
-    const lSill = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, 2.84), mats.frame);
-    lSill.position.set(-hw - 0.10, 0.85, -0.8); lSill.castShadow = true; lSill.receiveShadow = true;
-    const lLatch = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.024), mats.metal);
-    lLatch.position.set(-hw - 0.08, 2.62, -0.8);
-    const lGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 4.8), mats.windowGlass);
-    lGlass.rotation.y = Math.PI / 2; lGlass.position.set(-hw - 0.15, 3.25, -0.8);
-    stairRoom.add(lFrame, lMid, lTop, lSill, lLatch, lGlass);
+    // Window mullions
+    const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.85, 0.07), mats.frame);
+    lFrame.position.set(-hw - 0.12, 3.25, -0.8);
+    const lMid = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.6), mats.frame);
+    lMid.position.set(-hw - 0.12, 2.75, -0.8);
+    lFrame.castShadow = lMid.castShadow = true;
+    stairRoom.add(lFrame, lMid);
+    for (const z of [-1.46, -0.14]) {
+      block(stairRoom, mats.frame, -hw - 0.12, 2.65, z, 0.07, 3.6, 0.045);
+    }
+    block(stairRoom, mats.frame, -hw - 0.12, 4.45, -0.8, 0.07, 0.055, 2.6);
+    block(stairRoom, mats.trim, -hw - 0.06, 0.84, -0.8, 0.45, 0.095, 2.85);
+    const fan = new THREE.TorusGeometry(1.3, 0.065, 10, 44, Math.PI);
+    place(stairRoom, fan, mats.trim, -hw, 4.45, -0.8).rotation.y = Math.PI / 2;
+
+    block(stairRoom, mats.antiqueBrass, -hw - 0.065, 2.62, -0.8, 0.03, 0.14, 0.024);
+    const glass = place(stairRoom, new THREE.ShapeGeometry(new THREE.Shape(lwHole.getPoints(32))), mats.windowGlass, -hw - 0.18, 0, 0);
+    glass.rotation.y = Math.PI / 2;
+    glass.castShadow = false;
 
     // Recessed warm pin-spot downlights arrayed neatly across Room 1 ceiling soffit (matching Photo #2!)
     [[-2.5, -1.6], [-1.2, -1.6], [1.2, -1.6], [2.5, -1.6], [-2.5, 1.2], [2.5, 1.2]].forEach(([dx, dz]) => {
@@ -331,6 +357,7 @@ export function createRoomsManager() {
     // ── Soaring Ceiling with Recessed Circular Dome & 3 Coffered Bays (Photo #1) ──
     const ceilSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.20, d + 0.4), mats.coveWarmWash);
     ceilSlab.position.set(0, h + 0.28, 0);
+    ceilSlab.castShadow = true;
     stairRoom.add(ceilSlab);
 
     // Circular dome hole properly aligned to z = -0.35 (note: rotX +PI/2 maps shapeY -> +z!)
@@ -342,8 +369,13 @@ export function createRoomsManager() {
     const cSoffit = new THREE.Mesh(new THREE.ExtrudeGeometry(cShape, { depth: 0.24, bevelEnabled: false, curveSegments: 44 }), mats.ceiling);
     cSoffit.rotation.x = Math.PI / 2;
     cSoffit.position.y = h + 0.18;
-    cSoffit.receiveShadow = true;
+    cSoffit.castShadow = true;
     stairRoom.add(cSoffit);
+
+    // Keep the base of the walls grounded when the floor material changes.
+    for (const side of [-1, 1]) {
+      block(stairRoom, mats.trim, side * (hw - 0.04), 0.095, 0, 0.08, 0.19, d);
+    }
 
     // Crown molding cornice around top of walls
     const crBack = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, 0.16), mats.trim); crBack.position.set(0, h - 0.12, -hd + 0.08);
@@ -376,7 +408,7 @@ export function createRoomsManager() {
     const coveL1 = new THREE.PointLight('#ffca78', 11, 16, 1.5);
     coveL1.position.set(0, h - 0.35, -0.35);
     stairRoom.add(coveL1);
-    coveLights.push({ light: coveL1, base: 11 });
+    coveLights.push({ light: coveL1, base: 9 });
 
     // ── Grand Mezzanine Balcony & Classical Arch Passage (y = 3.05 m) ────────
     const mezY = 3.05;
@@ -428,15 +460,15 @@ export function createRoomsManager() {
     alcoveBack.position.set(-2.32, 1.24, -hd + 2.35);
     const alcoveLed = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.03, 0.14), mats.coveLed);
     alcoveLed.position.set(-2.32, 2.38, -hd + 2.38);
-    const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.07, 0.48), mats.darkWood);
+    const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.07, 0.48), mats.walnut);
     consoleTop.position.set(-2.32, 0.84, -hd + 2.58);
-    const consoleBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.78, 0.40), mats.darkWood);
+    const consoleBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.78, 0.40), mats.walnut);
     consoleBody.position.set(-2.32, 0.41, -hd + 2.56);
     const consoleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.03, 0.42), mats.metal);
     consoleTrim.position.set(-2.32, 0.78, -hd + 2.56);
-    const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 0.24, 16), mats.ceramic);
-    vase.position.set(-2.32, 0.99, -hd + 2.58);
-    stairRoom.add(alcoveFrame, alcoveBack, alcoveLed, consoleTop, consoleBody, consoleTrim, vase);
+    stairRoom.add(alcoveFrame, alcoveBack, alcoveLed, consoleTop, consoleBody, consoleTrim);
+    addContact(stairRoom, -2.32, -hd + 2.62, 1.87, 0.9);
+    addSconce(stairRoom, mats, -2.32, 1.94, -hd + 2.39);
 
     // Real Openwork Gilded Oval-and-Grid Partition Screen inside Central Arch (Photo #1!)
     const scrZ = -hd + 0.55;
@@ -447,7 +479,7 @@ export function createRoomsManager() {
     galleryGlow.position.set(0, 0, -0.35);
     const scrOuter = new THREE.Mesh(new THREE.BoxGeometry(2.26, 2.28, 0.06), mats.trim);
     scrOuter.position.set(0, 0, -0.18);
-    const scrRecess = new THREE.Mesh(new THREE.BoxGeometry(2.02, 2.04, 0.07), mats.nicheBack);
+    const scrRecess = new THREE.Mesh(new THREE.BoxGeometry(2.02, 2.04, 0.07), mats.coveWarmWash);
     scrRecess.position.set(0, 0, -0.17);
     scrGroup.add(galleryGlow, scrOuter, scrRecess);
 
@@ -482,10 +514,10 @@ export function createRoomsManager() {
 
     for (let i = 0; i < stepCount; i++) {
       const u = i / (stepCount - 1);
-      const sy = u * (mezY - 0.12);
+      const sy = (i + 1) * mezY / stepCount - 0.154;
       const sx = THREE.MathUtils.lerp(3.04, 1.48, Math.pow(u, 0.85)) + Math.sin(u * Math.PI) * 0.36;
-      const sz = THREE.MathUtils.lerp(2.05, -1.35, u);
-      const rot = THREE.MathUtils.lerp(0.14, -0.52, u);
+      const sz = THREE.MathUtils.lerp(2.48, -hd + 2.39, u);
+      const rot = THREE.MathUtils.lerp(0.05, 0.48, u);
 
       // Rich mahogany stair tread + deeper solid sculptural riser block (no floating gap!)
       const tread = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.048, 0.36), mats.wood);
@@ -545,15 +577,14 @@ export function createRoomsManager() {
     addBalconySpan(2.15, hw - 0.15, false);
     stairRoom.add(stairGroup);
 
-    // Upper Mezzanine Gallery Wall Moldings & Twin Gilded Framed Oil Paintings (Photo #1!)
-    [-2.25, 0, 2.25].forEach((wx) => addMoldingBox(stairRoom, wx, 4.55, -hd + 0.02, 1.72, 2.05, 0.035, mats.trim));
-    [[-2.25, mats.art1], [2.25, mats.art2]].forEach(([ax, artMat]) => {
-      const gFrame = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.18, 0.05), mats.metal);
-      gFrame.position.set(ax, 4.62, -hd + 0.04);
-      const canvasMesh = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.06, 0.06), artMat);
-      canvasMesh.position.set(ax, 4.62, -hd + 0.045);
-      stairRoom.add(gFrame, canvasMesh);
-    });
+    // The middle panel frames the landscape above the gallery rail.
+    [-2.45, 0, 2.45].forEach((x) => addMoldingBox(stairRoom, x, 4.67, -hd, 2.31, 2.31, 0.038, mats.trim));
+    for (const x of [-2.45, 2.45]) {
+      addSconce(stairRoom, mats, x, 4.74, -hd);
+    }
+    for (const z of [-1.25, 1.05, 3.35]) {
+      addMoldingBox(stairRoom, hw, 3.23, z, 2.05, 4.84, 0.04, mats.trim, -Math.PI / 2);
+    }
   }
   root.add(stairRoom);
 
@@ -561,12 +592,13 @@ export function createRoomsManager() {
   // ROOM 2: LUXURY DOUBLE-VOLUME GRAND LIVING SALON (Photo #2)
   // ══════════════════════════════════════════════════════════════════════════
   const livingRoom = new THREE.Group();
+  let salonWallDecor;
   {
     const { w, h, d } = ROOM_SPECS.living;
     const hw = w / 2, hd = d / 2;
 
-    // Polished marble floor with deep emerald & gold geometric inlay (Photo #2)
-    const fl = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.16, d + 0.4), mats.inlayFloor);
+    // Customizable stone or parquet under the salon rug
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.16, d + 0.4), mats.floor);
     fl.position.set(0, -0.08, 0); fl.receiveShadow = true; fl.userData = { surface: 'floor', tab: 'room' };
     livingRoom.add(fl);
 
@@ -577,96 +609,17 @@ export function createRoomsManager() {
     frontWall.position.set(0, h / 2, hd + 0.12); frontWall.receiveShadow = true;
     const baseBack = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, 0.04), mats.trim);
     baseBack.position.set(0, 0.08, -hd + 0.02);
+    backWall.castShadow = frontWall.castShadow = true;
     livingRoom.add(backWall, frontWall, baseBack);
 
-    // 4 Classical Fluted Corinthian Columns along back feature wall
-    [-1.95, -0.45, 1.05, 2.65].forEach((cx) => {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, h - 0.50, 16), mats.trim);
-      col.position.set(cx, (h - 0.50) / 2 + 0.18, -hd + 0.14);
-      col.castShadow = true; col.receiveShadow = true;
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.36), mats.trim);
-      cap.position.set(cx, h - 0.26, -hd + 0.14);
-      const capGold = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.035, 0.30), mats.metal);
-      capGold.position.set(cx, h - 0.39, -hd + 0.14);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.34), mats.trim);
-      base.position.set(cx, 0.11, -hd + 0.14);
-      livingRoom.add(col, cap, capGold, base);
-    });
+    salonWallDecor = addSalonWall(livingRoom, mats, -hd);
 
-    // Twin Illuminated Arched Built-In Display Niches (Photo #2 signature feature!)
-    [-1.20, 0.30].forEach((nx, ni) => {
-      const nBack = new THREE.Mesh(new THREE.BoxGeometry(1.10, 3.30, 0.05), mats.nicheBack);
-      nBack.position.set(nx, 2.00, -hd + 0.025);
-      const nArchFill = new THREE.Mesh(new THREE.CircleGeometry(0.54, 24, 0, Math.PI), mats.coveWarmWash);
-      nArchFill.position.set(nx, 3.25, -hd + 0.055);
-      const nGlow = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.032, 0.12), mats.coveLed);
-      nGlow.position.set(nx, 3.26, -hd + 0.10);
-      const archRim = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.048, 10, 24, Math.PI), mats.trim);
-      archRim.position.set(nx, 3.25, -hd + 0.12);
-      livingRoom.add(nBack, nArchFill, nGlow, archRim);
-
-      // Classical scalloped shell radiating flutes inside the arched niche crown (signature detail of Photo #1!)
-      for (let r = 1; r <= 7; r++) {
-        const ang = (r / 8) * Math.PI;
-        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.024, 0.50, 6), mats.trim);
-        rib.position.set(nx + Math.cos(ang) * 0.25, 3.26 + Math.sin(ang) * 0.25, -hd + 0.07);
-        rib.rotation.z = ang - Math.PI / 2;
-        livingRoom.add(rib);
-      }
-
-      [1.05, 1.72, 2.38, 3.04].forEach((sy, si) => {
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.042, 0.26), mats.trim);
-        shelf.position.set(nx, sy, -hd + 0.14);
-        shelf.castShadow = true; shelf.receiveShadow = true;
-        livingRoom.add(shelf);
-
-        // Minimal luxury ceramic/gold shelf decor objects (gives realistic interior scale!)
-        if (si < 3) {
-          const obj = new THREE.Mesh(
-            si % 2 === 0 ? new THREE.CylinderGeometry(0.06, 0.08, 0.24, 14) : new THREE.SphereGeometry(0.09, 14, 10),
-            (si + ni) % 2 === 0 ? mats.ceramic : mats.metal
-          );
-          obj.position.set(nx + (si % 2 === 0 ? -0.22 : 0.22), sy + 0.14, -hd + 0.15);
-          livingRoom.add(obj);
-        }
-      });
-    });
-
-    // Petite golden architectural wall sconces on outer pilasters
-    [-1.95, 1.05].forEach((sx) => {
-      const scBase = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.14, 10), mats.metal);
-      scBase.position.set(sx, 2.05, -hd + 0.28);
-      const scGlow = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), mats.coveLed);
-      scGlow.position.set(sx, 2.18, -hd + 0.30);
-      livingRoom.add(scBase, scGlow);
-    });
-
-    // Crisp French Glass Gallery Door (ZERO Z-fighting — glass proud of frame + white muntin grid!)
-    const dFrame = new THREE.Mesh(new THREE.BoxGeometry(1.10, 2.66, 0.07), mats.trim);
-    dFrame.position.set(1.85, 1.33, -hd + 0.035);
-    const dGlass = new THREE.Mesh(new THREE.BoxGeometry(0.90, 2.48, 0.024), mats.doorGlass);
-    dGlass.position.set(1.85, 1.30, -hd + 0.082);
-    livingRoom.add(dFrame, dGlass);
-    // Crisp white French door muntin bars (proud at z = -hd + 0.098)
-    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.48, 0.018), mats.trim);
-    vBar.position.set(1.85, 1.30, -hd + 0.098);
-    livingRoom.add(vBar);
-    [0.65, 1.28, 1.92].forEach((my) => {
-      const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.03, 0.018), mats.trim);
-      hBar.position.set(1.85, my, -hd + 0.098);
-      livingRoom.add(hBar);
-    });
-    const dKnob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), mats.metal);
-    dKnob.position.set(1.48, 1.12, -hd + 0.12);
-    livingRoom.add(dKnob);
-    addMoldingBox(livingRoom, 1.85, 3.45, -hd + 0.02, 0.96, 1.05, 0.03, mats.trim);
-
-    // Tall Side Walls with Real White-Timber Multi-Pane Casement Windows (Bathroom3d style!), Marble Sills & Drapes!
+    // Tall Side Walls with Real Window Openings & Floor-to-Ceiling Sheer Draped Curtains
     const buildSideWindowWall = (xPos, rotY, flipPortal) => {
       const sh = new THREE.Shape();
       sh.moveTo(-hd - 0.2, 0); sh.lineTo(hd + 0.2, 0); sh.lineTo(hd + 0.2, h); sh.lineTo(-hd - 0.2, h); sh.closePath();
       const h1 = new THREE.Path();
-      h1.moveTo(-1.65, 0.62); h1.lineTo(1.75, 0.62); h1.lineTo(1.75, h - 0.36); h1.lineTo(-1.65, h - 0.36); h1.closePath();
+      h1.moveTo(-1.65, 0.36); h1.lineTo(1.75, 0.36); h1.lineTo(1.75, h - 0.30); h1.lineTo(-1.65, h - 0.30); h1.closePath();
       sh.holes.push(h1);
       const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.28, bevelEnabled: false }), mats.wall);
       mesh.rotation.y = rotY;
@@ -674,89 +627,12 @@ export function createRoomsManager() {
       mesh.castShadow = true; mesh.receiveShadow = true;
       livingRoom.add(mesh);
 
-      // Architectural white-timber double casement window frame, glazing bars, brass latch & wide beveled sill!
-      const wCenterZ = flipPortal ? 0.05 : -0.05;
-      const wSpan = 3.40;
-      const wBot = 0.62;
-      const wTop = h - 0.36;
-      const wH = wTop - wBot;
-      const wMidY = (wBot + wTop) * 0.5;
-      const frameX = flipPortal ? xPos - 0.14 : xPos + 0.14;
-      const innerX = flipPortal ? xPos - 0.24 : xPos + 0.24;
+      const facing = flipPortal ? -1 : 1;
+      addDrapes(livingRoom, mats, xPos + facing * 0.28, h, facing);
 
-      const winGroup = new THREE.Group();
-      // Perimeter white wooden window casing
-      const topC = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, wSpan + 0.06), mats.frame);
-      topC.position.set(frameX, wTop - 0.04, wCenterZ); topC.castShadow = true;
-      const botC = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, wSpan + 0.06), mats.frame);
-      botC.position.set(frameX, wBot + 0.04, wCenterZ); botC.castShadow = true;
-      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.14, wH, 0.09), mats.frame);
-      sL.position.set(frameX, wMidY, wCenterZ - wSpan * 0.5 + 0.04); sL.castShadow = true;
-      const sR = sL.clone(); sR.position.z = wCenterZ + wSpan * 0.5 - 0.04;
-      // Central vertical casement mullion + two horizontal glazing transoms (cast crisp sunbeam grid!)
-      const cMul = new THREE.Mesh(new THREE.BoxGeometry(0.12, wH, 0.095), mats.frame);
-      cMul.position.set(frameX, wMidY, wCenterZ); cMul.castShadow = true;
-      const hBar1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, wSpan), mats.frame);
-      hBar1.position.set(frameX, wBot + wH * 0.44, wCenterZ); hBar1.castShadow = true;
-      const hBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, wSpan), mats.frame);
-      hBar2.position.set(frameX, wBot + wH * 0.78, wCenterZ); hBar2.castShadow = true;
-      // Gleaming brass window latch handle on center mullion (signature Bathroom3d detail!)
-      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.024), mats.metal);
-      latch.position.set(innerX + (flipPortal ? 0.06 : -0.06), wBot + wH * 0.44 - 0.04, wCenterZ);
-      // Wide white beveled window sill + tiny sunlit ceramic vessels on sill!
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, wSpan + 0.26), mats.frame);
-      sill.position.set(frameX + (flipPortal ? -0.08 : 0.08), wBot + 0.01, wCenterZ);
-      sill.castShadow = true; sill.receiveShadow = true;
-      // Subtle glossy glass pane
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(wSpan - 0.1, wH - 0.1), mats.windowGlass);
-      glass.rotation.y = rotY;
-      glass.position.set(frameX, wMidY, wCenterZ);
-
-      // Sunlit mini ceramic mug & terracotta bud vase resting on window sill (like Bathroom3d!)
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.085, 16), mats.sillCup);
-      cup.position.set(innerX + (flipPortal ? -0.02 : 0.02), wBot + 0.08, wCenterZ - 0.85); cup.castShadow = true;
-      const budVase = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), mats.sillVase);
-      budVase.scale.set(1, 1.3, 1);
-      budVase.position.set(innerX + (flipPortal ? -0.02 : 0.02), wBot + 0.125, wCenterZ + 0.92); budVase.castShadow = true;
-
-      winGroup.add(topC, botC, sL, sR, cMul, hBar1, hBar2, latch, sill, glass, cup, budVase);
-      livingRoom.add(winGroup);
-
-      // Floor-to-ceiling S-fold pleated taupe drapes + brushed-brass curtain rod + soft sheer voile panels
-      const cGeo = new THREE.PlaneGeometry(0.95, h - 0.14, 24, 2);
-      const pos = cGeo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const px = pos.getX(i);
-        pos.setZ(i, Math.sin(px * 22) * 0.048 + Math.sin(px * 44) * 0.012);
-      }
-      cGeo.computeVertexNormals();
-
-      const cPosZ = flipPortal ? [-1.92, 2.02] : [-2.02, 1.92];
-      cPosZ.forEach((cz) => {
-        const curt = new THREE.Mesh(cGeo, mats.curtain);
-        curt.rotation.y = rotY;
-        curt.position.set(xPos + (flipPortal ? -0.37 : 0.37), (h - 0.14) / 2, cz);
-        curt.castShadow = true; curt.receiveShadow = true;
-        livingRoom.add(curt);
-      });
-      // Soft sheer inner voile panels framing edges of the window
-      const sheerGeo = new THREE.PlaneGeometry(0.65, h - 0.18, 12, 2);
-      const sPosZ = flipPortal ? [-1.38, 1.48] : [-1.48, 1.38];
-      sPosZ.forEach((sz) => {
-        const shMesh = new THREE.Mesh(sheerGeo, mats.sheerVoile);
-        shMesh.rotation.y = rotY;
-        shMesh.position.set(xPos + (flipPortal ? -0.33 : 0.33), (h - 0.18) / 2, sz);
-        livingRoom.add(shMesh);
-      });
-      // Brushed-brass curtain pole across top of window
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 4.9, 10), mats.metal);
-      pole.rotation.x = Math.PI / 2;
-      pole.position.set(xPos + (flipPortal ? -0.37 : 0.37), h - 0.12, wCenterZ);
-      livingRoom.add(pole);
-
-      const portal = new THREE.RectAreaLight('#f4f8ff', 2.4, 3.2, wH);
-      portal.position.set(xPos + (flipPortal ? -0.35 : 0.35), wMidY, wCenterZ);
-      portal.lookAt(0, wMidY - 0.35, wCenterZ);
+      const portal = new THREE.RectAreaLight('#eef4ff', 1.65, 2.8, h - 0.8);
+      portal.position.set(xPos + (flipPortal ? -0.35 : 0.35), h * 0.52, 0.05);
+      portal.lookAt(0, h * 0.42, 0.05);
       livingRoom.add(portal);
       windowPortals.push(portal);
     };
@@ -764,9 +640,14 @@ export function createRoomsManager() {
     buildSideWindowWall(-hw - 0.28, Math.PI / 2, false);
     buildSideWindowWall(hw + 0.28, -Math.PI / 2, true);
 
+    // Crown and base trim close off the wall returns.
+    for (const side of [-1, 1]) {
+      block(livingRoom, mats.trim, 0, h - 0.23, side * (hd - 0.065), w, 0.14, 0.13);
+      block(livingRoom, mats.trim, side * (hw - 0.046), 0.085, 0, 0.092, 0.17, d);
+    }
     // Classic architectural wainscot moldings on left wall
-    [-2.5, 2.5].forEach((mz) => {
-      addMoldingBox(livingRoom, -hw + 0.02, 2.35, mz, 1.65, 2.25, 0.03, mats.trim, Math.PI / 2);
+    [-3.7, 3.7].forEach((mz) => {
+      addMoldingBox(livingRoom, -hw + 0.02, 2.35, mz, 1.99, 3.81, 0.03, mats.trim, Math.PI / 2);
     });
 
     // Sleek Straight Marble Staircase along Back-Left Wall WITH Solid Stringer, Under-Tread LED & Wrought-Iron Rail (Photo #2!)
@@ -788,6 +669,7 @@ export function createRoomsManager() {
       sStrPts.push(new THREE.Vector3(-hw + 0.62, sy - 0.22, sz));
       livingRoom.add(st, stLed, post);
     }
+    block(livingRoom, mats.trim, -hw + 0.62, 2.42, -hd + 0.14, 1.18, 0.18, 0.28);
     const leftStringer = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sStrPts), 16, 0.18, 6, false), mats.trim);
     const leftHandrail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sRailPts), 18, 0.028, 8, false), mats.iron);
     livingRoom.add(leftStringer, leftHandrail);
@@ -796,7 +678,7 @@ export function createRoomsManager() {
     const barBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.04, 3.25), mats.darkFluted);
     barBody.position.set(hw - 0.48, 0.52, 0.35);
     barBody.castShadow = true; barBody.receiveShadow = true;
-    const barTop = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.06, 3.36), mats.floor);
+    const barTop = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.06, 3.36), mats.stone);
     barTop.position.set(hw - 0.48, 1.07, 0.35);
     const barKick = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.04, 3.28), mats.metal);
     barKick.position.set(hw - 0.48, 0.02, 0.35);
@@ -818,6 +700,7 @@ export function createRoomsManager() {
     // ── Dramatic 2-Tier Stepped Coffered Ceiling with Glowing Golden Cove LED (Photo #2!) ──
     const ceilTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.18, d + 0.4), mats.coveWarmWash);
     ceilTop.position.set(0, h + 0.36, 0);
+    ceilTop.castShadow = true;
     livingRoom.add(ceilTop);
 
     const makeCofferTier = (halfW, halfD, depth, yTop) => {
@@ -829,12 +712,13 @@ export function createRoomsManager() {
       const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(cs, { depth, bevelEnabled: false }), mats.ceiling);
       mesh.rotation.x = Math.PI / 2;
       mesh.position.y = yTop;
+      mesh.castShadow = true;
       return mesh;
     };
     livingRoom.add(makeCofferTier(2.35, 2.45, 0.20, h + 0.08));
     livingRoom.add(makeCofferTier(1.88, 1.98, 0.18, h + 0.26));
 
-    // Bright warm golden LED cove strips glowing around BOTH stepped tiers!
+    // Place the strips below each recessed lip so they remain visible from the room.
     [
       [-1.85, 0, 0.055, 3.92, h + 0.16], [1.85, 0, 0.055, 3.92, h + 0.16],
       [0, -1.95, 3.74, 0.055, h + 0.16], [0, 1.95, 3.74, 0.055, h + 0.16],
@@ -844,19 +728,40 @@ export function createRoomsManager() {
       livingRoom.add(strip);
     });
 
+    for (const side of [-1, 1]) {
+      block(livingRoom, mats.coveLed, side * 2.33, h - 0.086, 0, 0.056, 0.035, 4.86).castShadow = false;
+      block(livingRoom, mats.coveLed, 0, h - 0.086, side * 2.43, 4.66, 0.035, 0.056).castShadow = false;
+    }
     const coveL2 = new THREE.PointLight('#ffc468', 11.5, 16, 1.5);
     coveL2.position.set(0, h - 0.15, -0.25);
     livingRoom.add(coveL2);
-    coveLights.push({ light: coveL2, base: 11.5 });
+    coveLights.push({ light: coveL2, base: 7.6 });
   }
   root.add(livingRoom);
 
-  // Mount photorealistic 360° sunlit countryside vista outside BOTH rooms' windows!
-  const outdoorVista = createOutdoorGarden();
-  root.add(outdoorVista.group);
+  // Extruded profiles use world units for UVs. Fit the plaster texture across
+  // each entire face before the side-wall and ceiling transforms are applied.
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    object.receiveShadow = true;
+    const geometry = object.geometry;
+    if (geometry.type !== 'ExtrudeGeometry' && geometry.type !== 'ShapeGeometry') return;
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox;
+    const { position, uv } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const u = (position.getX(i) - min.x) / (max.x - min.x);
+      const v = (position.getY(i) - min.y) / (max.y - min.y);
+      uv.setXY(i, u, v);
+    }
+  });
 
-  // Mount photorealistic luxury interior furnishings matching BOTH reference photos (toggleable!)
-  const stairFurniture = createStaircaseFurniture(mats);
+  // Mount lush sunlit European villa garden outside BOTH rooms' windows!
+  const garden = createOutdoorGarden(textures.olive, textures.vista);
+  root.add(garden.root);
+
+  // Mount luxury interior furnishings matching BOTH reference photos (toggleable!)
+  const stairFurniture = createStaircaseFurniture(mats, -ROOM_SPECS.staircase.d / 2);
   stairRoom.add(stairFurniture);
   const livingFurniture = createLivingFurniture(mats);
   livingRoom.add(livingFurniture);
@@ -870,10 +775,6 @@ export function createRoomsManager() {
     livingFurniture.visible = visible;
   }
 
-  function setVistaTime(elevDeg, clouds) {
-    outdoorVista.setTimeOfDay(elevDeg, clouds);
-  }
-
   function setRoom(id) {
     activeRoomId = roomGroups[id] ? id : 'staircase';
     Object.entries(roomGroups).forEach(([k, g]) => { g.visible = k === activeRoomId; });
@@ -882,10 +783,12 @@ export function createRoomsManager() {
 
   function setCoveLight(on, hex, br) {
     const c = new THREE.Color(hex);
+    mats.sconceGlow.color.copy(c);
+    mats.sconceGlow.opacity = on ? 0.27 * Math.sqrt(br) : 0;
     mats.coveLed.emissive.copy(c);
     mats.coveLed.emissiveIntensity = on ? 3.5 * Math.sqrt(br) : 0;
     mats.coveWarmWash.emissive.copy(c);
-    mats.coveWarmWash.emissiveIntensity = on ? 0.55 * br : 0;
+    mats.coveWarmWash.emissiveIntensity = on ? 0.46 * br : 0;
     coveLights.forEach(({ light, base }) => {
       light.color.copy(c);
       light.intensity = on ? base * br : 0;
@@ -914,21 +817,20 @@ export function createRoomsManager() {
     if (fKey !== lastFloorKey) {
       lastFloorKey = fKey;
       if (floorStyle === 'marble') {
+        mats.floor.color.set(mState.floor);
         mats.floor.map = calacatta.map;
         mats.floor.roughnessMap = calacatta.roughnessMap;
         mats.floor.roughness = 0.85;
-        mats.inlayFloor.map = inlayTex;
-        mats.inlayFloor.roughnessMap = calacatta.roughnessMap;
+        mats.floor.clearcoat = 0.45;
       } else {
         floorTex.update(mState.floor, floorStyle);
+        mats.floor.color.set('#ffffff');
         mats.floor.map = floorTex.map;
         mats.floor.roughnessMap = floorTex.roughnessMap;
         mats.floor.roughness = floorStyle === 'oak' ? 0.55 : 0.45;
-        mats.inlayFloor.map = floorTex.map;
-        mats.inlayFloor.roughnessMap = floorTex.roughnessMap;
+        mats.floor.clearcoat = 0;
       }
       mats.floor.needsUpdate = true;
-      mats.inlayFloor.needsUpdate = true;
     }
   }
 
@@ -937,10 +839,11 @@ export function createRoomsManager() {
     mats,
     getActiveSpec: () => ROOM_SPECS[activeRoomId],
     setRoom,
+    setMount(mount) { salonWallDecor.visible = mount !== 'wall'; },
     setShowFurniture,
-    setVistaTime,
     setCoveLight,
     setPortalDaylight,
+    setVistaTime: garden.setTimeOfDay,
     applyMaterials,
   };
 }
