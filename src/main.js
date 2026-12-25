@@ -332,7 +332,9 @@ async function boot() {
   };
 
   rooms.applyMaterials(state.materials, state.floorStyle);
-  await loadProductIntoScene(state.productId, false);
+  const linked = catalogDB.getById(new URLSearchParams(location.search).get('product'));
+  if (linked) state.tab = 'products';
+  await loadProductIntoScene(linked?.id || state.productId, Boolean(linked));
   applySky();
   applyAllLamps();
 
@@ -585,12 +587,13 @@ async function boot() {
           order: -Date.now(),
           modelMeta: null,
         };
-        await catalogDB.upsertProduct(prod);
         if (modelFile) {
           const buf = await modelFile.arrayBuffer();
           const parsed = await loadUploaded3DBuffer(buf, modelFile.name, prod.mount, rooms.mats.metal);
-          const rec = await catalogDB.saveModelFile(id, modelFile);
+          const rec = await catalogDB.saveModelFile(id, modelFile, prod);
           parsedModelCache.set(`${id}:${rec.uploadedAt}:${prod.mount}`, parsed);
+        } else {
+          await catalogDB.upsertProduct(prod);
         }
         ui?.refreshAll();
         ui?.showHint(`${t('upload_ok')}: ${name}`);

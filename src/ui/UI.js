@@ -1,3 +1,4 @@
+import { openPublication, productLink } from './publication.js';
 import { TILE_SWATCHES, METALS, LAMP_PRESETS } from '../scene/palette.js';
 import { LUXE_CATEGORIES } from '../data/catalog.js';
 import { SUPPORTED_EXTENSIONS } from '../scene/uploader.js';
@@ -361,7 +362,7 @@ export class UI {
           </div>
         </div>
 
-        <a class="store-link" href="${esc(activeProd?.url || catInfo.url)}" target="_blank" rel="noopener">${t('visit_product')}</a>
+        <a class="store-link" href="${esc(/^https?:\/\//i.test(activeProd?.url) ? activeProd.url : catInfo.url)}" target="_blank" rel="noopener">${t('visit_product')}</a>
       `;
     } else {
       const m = s.materials;
@@ -433,7 +434,7 @@ export class UI {
       const statusTxt = p.modelMeta
         ? `✓ ${esc(p.modelMeta.fileName)} (${fmtSize(p.modelMeta.size)})`
         : p.staticModelUrl
-          ? `✓ ${esc(p.staticModelUrl)}`
+          ? `✓ ${t('publish_live')} · 3D`
           : t('admin_status_none');
       return `<div class="admin-row ${has3d ? 'has-3d' : ''}" data-adm-row="${esc(p.id)}">
         <div class="admin-row-thumb">
@@ -443,11 +444,12 @@ export class UI {
           }
         </div>
         <div class="admin-row-info">
-          <strong>${esc(p.name)}</strong>
+          <strong>${esc(p.name)} ${p.draft ? `<em class="draft-label">${t('publish_draft')}</em>` : ''}</strong>
           <small>${t('cat_' + p.category)} · ${t('mnt_' + p.mount)}</small>
         </div>
         <div class="admin-row-status ${has3d ? 'ok' : ''}">${statusTxt}</div>
         <div class="admin-row-btns">
+          ${!p.draft && (has3d || !db.seed.has(p.id)) ? `<a class="btn-ghost" href="${esc(productLink(p.id))}" target="_blank" rel="noopener">${t('publish_link')}</a>` : ''}
           <label class="btn-upload-3d">
             ${ICON.up}<span>${t(has3d ? 'admin_replace_3d' : 'admin_upload_3d')}</span>
             <input type="file" data-adm-upload="${esc(p.id)}" accept="${SUPPORTED_EXTENSIONS.join(',')}">
@@ -471,6 +473,7 @@ export class UI {
     const db = this.act.getCatalogDB();
     const totalCount = db.getAll().length;
     const totalUp = db.countUploaded();
+    const pending = db.changes().length;
 
     shell.innerHTML = `
       <div class="admin-head">
@@ -479,9 +482,10 @@ export class UI {
           <p>${t('admin_sub')} (${totalCount} รุ่น · อัปโหลด 3D แล้ว ${totalUp} รุ่น)</p>
         </div>
         <div class="admin-head-actions">
+          <button class="btn-primary" id="adm-publish">${ICON.up} ${t('publish_btn')} (${pending})</button>
           <button class="btn-ghost" id="adm-export">${t('admin_export')}</button>
           <label class="btn-ghost">${t('admin_import')}<input id="adm-import" type="file" accept=".json"></label>
-          <button class="btn-primary" id="adm-close">${t('admin_back')}</button>
+          <button class="btn-ghost" id="adm-close">${t('admin_back')}</button>
         </div>
       </div>
 
@@ -527,7 +531,7 @@ export class UI {
         </div>
         <div class="f-col">
           <label>${t('admin_f_url')}</label>
-          <input id="add-url" type="text" placeholder="https://luxedelier.com/product/...">
+          <input id="add-url" type="url" pattern="https?://.+" placeholder="https://luxedelier.com/product/...">
         </div>
         <div class="f-col">
           <label>${t('admin_f_thumb')}</label>
@@ -674,6 +678,8 @@ export class UI {
       } else if (btn.id === 'add-cancel') {
         this.adminAddOpen = false;
         this._renderAdmin();
+      } else if (btn.id === 'adm-publish') {
+        openPublication(this.act.getCatalogDB(), () => this.refreshAll());
       } else if (btn.id === 'adm-export') {
         this.act.onAdminExport();
       } else if (btn.dataset.admCat) {

@@ -427,3 +427,40 @@ body.ui-hidden .show-ui-btn { display: inline-flex; }
   .bottom-dock { left: 10px; right: 10px; bottom: 8px; }
   .time-strip { flex-wrap: wrap; padding: 6px 10px; gap: 6px; }
 }
+
+/* Review public catalog changes separately from the local draft editor. */
+#adm-publish { display: inline-flex; align-items: center; gap: 6px; }
+.draft-label { font: inherit; font-size: 11px; color: #ffcf88; }
+.admin-row-info, .admin-row-status { overflow-wrap: anywhere; }
+.admin-row-btns a { text-decoration: none; }
+.admin-add-form input[type=url], .publish-dialog input[type=password] {
+  background: #14110e; border: 1px solid #665648; border-radius: 8px; color: var(--text);
+  width: 100%; padding: 8px 10px; user-select: text; -webkit-user-select: text;
+}
+.publish-dialog {
+  width: min(490px, 95vw); max-height: 90dvh; overflow: auto;
+  border-radius: 18px; border: 1px solid #6d5637; padding: 20px;
+  color: var(--text); background: #201b17; line-height: 1.6;
+}
+.publish-dialog::backdrop { background: #0b0806bd; }
+.publish-dialog h2 { margin: 0; font-size: 19px; font-weight: 500; color: #f9dfb4; }
+.publish-dialog h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 500; }
+.publish-dialog p, .publish-dialog small { color: var(--muted); }
+.publish-dialog small { display: block; margin-top: 6px; }
+.publish-dialog a { color: #f8c47d; }
+.publish-items { display: grid; max-height: 23dvh; overflow: auto; border-radius: 9px; background: #14110e; }
+.publish-items label { display: flex; align-items: center; gap: 8px; padding: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.publish-items input { accent-color: var(--accent); flex: none; }
+.publish-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+.publish-dialog button:disabled { cursor: default; opacity: 0.55; }
+.publish-dialog .error { color: #ffb9ae; }
+.publish-dialog .success { color: #8ff0b7; }
+@media (max-width: 780px), (max-height: 580px) {
+  .admin-modal { padding: 6px; }
+  .admin-shell { width: 96vw; height: 96dvh; overflow-y: auto; display: block; }
+  .admin-list { overflow: visible; }
+  .admin-head, .admin-toolbar, .admin-list { padding: 10px; }
+  .admin-search-wrap, .admin-add-form input { max-width: 100%; min-width: 0; }
+  .admin-search-wrap .search-input { min-width: 0; }
+  .admin-row-status, .admin-row-btns { grid-column: 1 / -1; justify-content: flex-start; }
+}
