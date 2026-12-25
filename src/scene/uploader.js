@@ -4,9 +4,15 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 
-const gltfLoader = new GLTFLoader();
+// Private models must be self-contained. Do not resolve external URLs embedded in uploads.
+const manager = new THREE.LoadingManager();
+manager.setURLModifier(url => {
+  if (/^(data|blob):/i.test(url)) return url;
+  throw new Error('preview_external');
+});
+const gltfLoader = new GLTFLoader(manager);
 const objLoader = new OBJLoader();
-const fbxLoader = new FBXLoader();
+const fbxLoader = new FBXLoader(manager);
 const stlLoader = new STLLoader();
 
 export const SUPPORTED_EXTENSIONS = ['.glb', '.gltf', '.obj', '.fbx', '.stl'];
@@ -74,6 +80,7 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
   const wrapper = new THREE.Group();
   const box = new THREE.Box3().setFromObject(loaded);
   const size = box.getSize(new THREE.Vector3());
+  if (box.isEmpty() || !Number.isFinite(size.length()) || size.length() === 0) throw new Error('preview_failed');
   const maxDim = Math.max(size.x, size.y, size.z, 0.001);
 
   const targetSize = mount === 'wall' ? 0.68 : mount === 'floor' ? 1.65 : 2.05;

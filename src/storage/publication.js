@@ -2,17 +2,24 @@
 // in one fast-forward commit. Readers only request the Pages files.
 const repo = 'https://api.github.com/repos/aosw001Angsana/komfai';
 const roots = ['public', 'docs'];
-const filePattern = /^\.\/published\/[a-f0-9]{64}\.(?:glb|gltf|obj|fbx|stl|png|jpg|webp|gif|avif)$/;
-const modelPattern = /\.(?:glb|gltf|obj|fbx|stl)$/i;
-
+const filePattern = /^\.\/published\/[a-f0-9]{64}\.(?:png|webp)$/;
 export function readManifest(value) {
-  if (!Array.isArray(value?.products) || (value.deletedIds && !Array.isArray(value.deletedIds))) {
+  if (!Array.isArray(value?.products) || (value.deletedIds && !Array.isArray(value.deletedIds)) ||
+      (value.version != null && value.version !== 3) ||
+      value.products.some(p => !p || p.staticModelUrl || p.modelMeta || (p.preview && (
+        !filePattern.test(p.preview.url) || !validDimensions(p.preview.size)
+      )))) {
     throw new Error('publish_invalid');
   }
   return {
-    version: 2, revision: value.revision ?? 0,
+    version: 3, revision: value.revision ?? 0,
     products: value.products, deletedIds: value.deletedIds || [],
   };
+}
+
+function validDimensions(size) {
+  return Array.isArray(size) && size.length === 3 && size.some(n => n > 0) &&
+    size.every(n => Number.isFinite(n) && n >= 0 && n <= 5);
 }
 
 export function encodeBytes(buffer) {
@@ -27,7 +34,7 @@ export function encodeBytes(buffer) {
 function filesIn(manifest) {
   const paths = new Set();
   for (const item of manifest.products) {
-    for (const url of [item.staticModelUrl, item.thumb]) {
+    for (const url of [item.preview?.url, item.thumb]) {
       if (url && filePattern.test(url)) paths.add(url.slice(2));
     }
   }
@@ -36,12 +43,22 @@ function filesIn(manifest) {
 
 // Project only storefront fields. Never send local settings, backup JSON,
 // original file names or credentials to the published catalog.
-export async function buildManifest(base, changes, getModel, upload) {
+export async function buildManifest(base, changes, makePreview, upload) {
+  if (base.products.some(p => p.staticModelUrl || p.modelMeta)) throw new Error('publish_invalid');
   const products = new Map(base.products.map(p => [p.id, p]));
   const deleted = new Set(base.deletedIds);
   const existing = filesIn(base);
 
-  async function asset(buffer, extension) {
+  async function asset(image) {
+    if (!(image instanceof Blob) || !['image/webp', 'image/png'].includes(image.type)) {
+      throw new Error('preview_failed');
+    }
+    const extension = image.type === 'image/png' ? '.png' : '.webp';
+    const buffer = await image.arrayBuffer();
+    const header = new Uint8Array(buffer, 0, Math.min(12, buffer.byteLength));
+    const magic = String.fromCharCode(...header);
+    if (extension === '.webp' ? !(magic.startsWith('RIFF') && magic.endsWith('WEBP'))
+      : !magic.startsWith('\x89PNG\r\n\x1a\n')) throw new Error('preview_failed');
     if (!buffer?.byteLength) throw new Error('publish_missing');
     if (buffer.byteLength > 100 * 1024 * 1024) throw new Error('publish_size');
     const digest = await crypto.subtle.digest('SHA-256', buffer);
@@ -61,36 +78,48 @@ export async function buildManifest(base, changes, getModel, upload) {
     }
     const { name, category, mount, url, order, variant } = p;
     if (!name || !category || (url && !/^https?:\/\//i.test(url))) throw new Error('publish_invalid');
-    const item = { id, name, category, mount, url, order, variant, thumb: p.thumb || '' };
+    const previous = products.get(id);
+    const generated = previous?.preview?.generatedThumb && p.thumb === previous.thumb;
+    const item = { id, name, category, mount, url, order, variant, thumb: generated && !p.preview ? '' : p.thumb || '' };
     if (item.thumb.startsWith('data:')) {
-      const match = /^data:image\/(png|jpe?g|webp|gif|avif);base64,(.+)$/i.exec(item.thumb);
-      if (!match) throw new Error('publish_format');
-      const bytes = Uint8Array.from(atob(match[2]), c => c.charCodeAt(0));
-      item.thumb = await asset(bytes.buffer, '.' + match[1].toLowerCase().replace('jpeg', 'jpg'));
+      // Decode and redraw local thumbnails to strip metadata and any extra file payload.
+      if (!/^data:image\/(png|jpe?g|webp|gif|avif);base64,/i.test(item.thumb)) throw new Error('publish_format');
+      const source = await createImageBitmap(await (await fetch(item.thumb)).blob());
+      const scale = Math.min(1, 1024 / Math.max(source.width, source.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(source.width * scale));
+      canvas.height = Math.max(1, Math.round(source.height * scale));
+      canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+      source.close();
+      item.thumb = await asset(await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.92)));
     } else if (item.thumb && !/^https?:\/\//i.test(item.thumb) && !filePattern.test(item.thumb)) {
       throw new Error('publish_format');
     }
 
     if (p.modelMeta) {
-      const rec = await getModel(id);
-      if (!rec || rec.uploadedAt !== p.modelMeta.uploadedAt) throw new Error('publish_missing');
-      const ext = rec.fileName.match(modelPattern)?.[0];
-      if (!ext) throw new Error('publish_format');
-      item.staticModelUrl = await asset(rec.buffer, ext.toLowerCase());
-    } else if (p.staticModelUrl) {
-      if (p.staticModelUrl !== products.get(id)?.staticModelUrl) throw new Error('publish_missing');
-      item.staticModelUrl = p.staticModelUrl;
+      // This boundary accepts rendered images and normalized dimensions only.
+      const result = await makePreview(p);
+      if (!validDimensions(result?.size)) throw new Error('preview_failed');
+      item.preview = { url: await asset(result.atlas), size: result.size };
+      if (!item.thumb) {
+        item.thumb = await asset(result.cover);
+        item.preview.generatedThumb = true;
+      }
+    } else if (p.preview) {
+      const prev = products.get(id)?.preview;
+      if (!prev || prev.url !== p.preview.url) throw new Error('publish_missing');
+      item.preview = prev;
     }
     deleted.delete(id);
     products.set(id, item);
   }
   return {
-    version: 2, revision: Math.max(Date.now(), base.revision + 1),
+    version: 3, revision: Math.max(Date.now(), base.revision + 1),
     products: [...products.values()], deletedIds: [...deleted],
   };
 }
 
-export async function publishCatalog(token, base, changes, getModel) {
+export async function publishCatalog(token, base, changes, makePreview) {
   if (!changes.length) throw new Error('publish_empty');
   if (!token.startsWith('github_pat_')) throw new Error('publish_auth');
 
@@ -132,7 +161,7 @@ export async function publishCatalog(token, base, changes, getModel) {
       if (sha || tracked.has(full)) entries.push({ path: full, mode: '100644', type: 'blob', sha });
     }
   }
-  const next = await buildManifest(remote, changes, getModel, async (path, buffer) => {
+  const next = await buildManifest(remote, changes, makePreview, async (path, buffer) => {
     const { sha } = await request('/git/blobs', { content: encodeBytes(buffer), encoding: 'base64' });
     pointTo(path, sha);
   });

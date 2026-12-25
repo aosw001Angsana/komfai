@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createRoomsManager } from './scene/rooms.js';
 import { createCategoryFixture } from './scene/fixtures.js';
 import { loadUploaded3DBuffer } from './scene/uploader.js';
+import { renderTurntable, loadTurntable } from './scene/preview.js';
 import { CatalogDB } from './storage/catalogDB.js';
 import { CATEGORY_MAP } from './data/catalog.js';
 import { SkySystem } from './scene/sky.js';
@@ -148,6 +149,7 @@ async function boot() {
   }
 
   function mountFixtureObject(obj, mount) {
+    if (activeFixture !== obj) activeFixture?.dispose?.();
     while (fixtureHolder.children.length) fixtureHolder.remove(fixtureHolder.children[0]);
     activeFixture = obj;
     activeMount = mount || 'ceiling';
@@ -157,9 +159,10 @@ async function boot() {
     fixtureHolder.rotation.set(0, 0, 0);
     fixtureHolder.position.set(0, 0, 0);
     fixtureHolder.add(obj.group);
+    obj.updateView?.(camera);
     fixtureHolder.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(obj.group);
-    const sz = box.getSize(new THREE.Vector3());
+    const sz = obj.updateView ? obj.size : box.getSize(new THREE.Vector3());
     const wCm = Math.max(1, sz.x * 100);
     const dCm = Math.max(1, sz.z * 100);
     const hCm = Math.max(1, sz.y * 100);
@@ -198,8 +201,8 @@ async function boot() {
     const mount = prod.mount || CATEGORY_MAP[prod.category]?.mount || 'ceiling';
     const spec = rooms.getActiveSpec();
 
-    // 1. Check if Admin uploaded a real 3D file in IndexedDB for this product!
-    if (prod.modelMeta) {
+    // Original meshes are only accessible inside an authenticated session.
+    if (catalogDB.unlocked && prod.modelMeta) {
       const cacheKey = `${prod.id}:${prod.modelMeta.uploadedAt}:${mount}`;
       let loaded = parsedModelCache.get(cacheKey);
       if (!loaded) {
@@ -222,28 +225,16 @@ async function boot() {
       }
     }
 
-    // 2. Check optional published staticModelUrl (e.g. ./models/sku.glb on GitHub Pages)
-    if (prod.staticModelUrl) {
-      const cacheKey = `static:${prod.staticModelUrl}:${mount}`;
-      let loaded = parsedModelCache.get(cacheKey);
-      if (!loaded) {
-        try {
-          const resp = await fetch(prod.staticModelUrl);
-          if (resp.ok) {
-            const buf = await resp.arrayBuffer();
-            if (mySeq !== loadSeq) return;
-            loaded = await loadUploaded3DBuffer(buf, prod.staticModelUrl, mount, rooms.mats.metal);
-            if (mySeq !== loadSeq) return;
-            parsedModelCache.set(cacheKey, loaded);
-          }
-        } catch (err) {
-          console.warn('Static model fetch failed, falling back to built-in preview:', err);
-        }
-      }
-      if (loaded) {
+    if (prod.preview) {
+      try {
+        const loaded = await loadTurntable(prod.preview, mount);
+        if (mySeq !== loadSeq) { loaded.dispose(); return; }
         mountFixtureObject(loaded, mount);
         ui?.syncFixtureSliders();
         return;
+      } catch {
+        if (mySeq !== loadSeq) return;
+        ui?.showHint(t('preview_failed'));
       }
     }
 
@@ -495,9 +486,42 @@ async function boot() {
   if (renderPipeline) renderPipeline.render();
   else renderer.render(scene, camera);
 
+  async function publicPreview(product) {
+    const mount = product.mount || CATEGORY_MAP[product.category].mount;
+    const key = product.id + ':' + product.modelMeta.uploadedAt + ':' + mount;
+    let fixture = parsedModelCache.get(key);
+    if (!fixture) {
+      const rec = await catalogDB.getModelRecord(product.id);
+      if (!rec || rec.uploadedAt !== product.modelMeta.uploadedAt) throw new Error('publish_missing');
+      fixture = await loadUploaded3DBuffer(rec.buffer, rec.fileName, mount, rooms.mats.metal);
+    }
+    return renderTurntable(fixture, mount);
+  }
+
+  async function publishUpload(id) {
+    ui.setAdminStatus(t('preview_rendering'), true);
+    try {
+      await catalogDB.publish(new Set([id]), publicPreview);
+      ui.setAdminStatus(t('publish_done'));
+    } catch (error) {
+      const message = /^(preview_|publish_)/.test(error.message) ? t(error.message) : t('publish_failed');
+      ui.setAdminStatus(t('preview_saved') + ' ' + message, false, true);
+    }
+    ui.refreshAll();
+  }
+
   // Build Storefront + Admin Back-Office UI
   ui = new UI(document.getElementById('ui'), state, {
     getCatalogDB: () => catalogDB,
+    onPublish: ids => catalogDB.publish(ids, publicPreview),
+    onLock: () => {
+      catalogDB.lock();
+      parsedModelCache.clear();
+      fixtureHolder.clear();
+      activeFixture?.dispose?.();
+      activeFixture = null;
+      loadProductIntoScene(state.productId).then(() => ui.refreshAll());
+    },
     getFixtureMetrics: () => {
       const sc = state.fixture.scale;
       const spanCm = Math.max(1, Math.round(activeBaseDims.spanCm * sc));
@@ -505,7 +529,10 @@ async function boot() {
       const heightOffsetCm = Math.round(state.fixture.heightOffset * 100);
       fixtureHolder.updateMatrixWorld(true);
       const wb = new THREE.Box3().setFromObject(fixtureHolder);
-      const floorClearanceCm = Number.isFinite(wb.min.y) ? Math.max(0, Math.round(wb.min.y * 100)) : 0;
+      const bottom = activeFixture?.updateView
+        ? fixtureHolder.position.y - hCm / 100 * (activeMount === 'ceiling' ? 1 : activeMount === 'wall' ? 0.5 : 0)
+        : wb.min.y;
+      const floorClearanceCm = Number.isFinite(bottom) ? Math.max(0, Math.round(bottom * 100)) : 0;
       return { baseSpanCm: activeBaseDims.spanCm, spanCm, hCm, heightOffsetCm, floorClearanceCm };
     },
     onRoomChange: async (roomId) => {
@@ -546,7 +573,7 @@ async function boot() {
     onAdminUploadModel: async (productId, file) => {
       const prod = catalogDB.getById(productId);
       if (!prod) return;
-      ui?.showHint(`${t('upload_loading')} (${file.name})`);
+      ui.setAdminStatus(t('upload_loading'), true);
       try {
         // Validate 3D file parses cleanly BEFORE saving permanently to IndexedDB!
         const buf = await file.arrayBuffer();
@@ -558,19 +585,19 @@ async function boot() {
         if (state.productId === productId) {
           mountFixtureObject(parsed, mount);
         }
-        ui?.refreshAll();
-        ui?.showHint(`${t('upload_ok')}: ${prod.name} (${file.name})`);
+        await publishUpload(productId);
       } catch (err) {
-        console.error('Admin 3D upload failed:', err);
-        ui?.showHint(`${t('upload_err')}${err.message || err}`);
+        ui.setAdminStatus(t('upload_err') + t(err.message?.startsWith('preview_') ? err.message : 'publish_format'), false, true);
       }
     },
     onAdminDeleteModel: async (productId) => {
       await catalogDB.removeModelFile(productId);
+      ui.setAdminStatus(t('admin_pending'));
       if (state.productId === productId) await loadProductIntoScene(productId, false);
       ui?.refreshAll();
     },
     onAdminAddProduct: async ({ name, category, mount, url, thumbFile, modelFile }) => {
+      ui.setAdminStatus(t('upload_loading'), true);
       try {
         let thumb = '';
         if (thumbFile) thumb = await fileToDataURL(thumbFile);
@@ -592,18 +619,19 @@ async function boot() {
           const parsed = await loadUploaded3DBuffer(buf, modelFile.name, prod.mount, rooms.mats.metal);
           const rec = await catalogDB.saveModelFile(id, modelFile, prod);
           parsedModelCache.set(`${id}:${rec.uploadedAt}:${prod.mount}`, parsed);
+          await publishUpload(id);
         } else {
           await catalogDB.upsertProduct(prod);
+          ui.setAdminStatus(t('upload_ok'));
+          ui.refreshAll();
         }
-        ui?.refreshAll();
-        ui?.showHint(`${t('upload_ok')}: ${name}`);
       } catch (err) {
-        console.error('Add product failed:', err);
-        ui?.showHint(`${t('upload_err')}${err.message || err}`);
+        ui.setAdminStatus(t('upload_err') + t(err.message?.startsWith('preview_') ? err.message : 'publish_format'), false, true);
       }
     },
     onAdminDeleteProduct: async (productId) => {
       await catalogDB.deleteProduct(productId);
+      ui.setAdminStatus(t('admin_pending'));
       if (state.productId === productId) {
         const fallback = catalogDB.getByCategory(state.category)[0] || catalogDB.getAll()[0];
         if (fallback) await loadProductIntoScene(fallback.id, true);
@@ -619,21 +647,25 @@ async function boot() {
         a.href = URL.createObjectURL(blob);
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        ui?.showHint(t('export_ok'));
+        ui.setAdminStatus(t('export_ok'));
       } catch (err) {
-        ui?.showHint(`${t('upload_err')}${err.message || err}`);
+        ui.setAdminStatus(t('upload_err') + t(err.message === 'admin_bad_password' ? err.message : 'publish_invalid'), false, true);
       }
     },
     onAdminImport: async (file) => {
       try {
         const text = await file.text();
-        const res = await catalogDB.importBundleJSON(text);
+        const res = await catalogDB.importBundleJSON(text).catch(async err => {
+          if (err.message !== 'backup_password') throw err;
+          const password = await ui.backupPassword();
+          return catalogDB.importBundleJSON(text, password);
+        });
         parsedModelCache.clear();
         await loadProductIntoScene(state.productId, false);
         ui?.refreshAll();
-        ui?.showHint(`${t('import_ok')} (${res.productsCount} รุ่น · ${res.modelsCount} ไฟล์ 3D)`);
+        ui.setAdminStatus(t('import_ok') + ' · ' + res.modelsCount + ' 3D');
       } catch (err) {
-        ui?.showHint(`${t('upload_err')}${err.message || err}`);
+        ui.setAdminStatus(t('upload_err') + t(err.message === 'admin_bad_password' ? err.message : 'publish_invalid'), false, true);
       }
     },
     onFixtureTransform: () => {
@@ -762,6 +794,7 @@ async function boot() {
     }
 
     controller.update(dt);
+    activeFixture?.updateView?.(camera);
 
     if (renderPipeline) renderPipeline.render();
     else renderer.render(scene, camera);

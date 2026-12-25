@@ -1,8 +1,11 @@
 import { publishCatalog, readManifest, encodeBytes } from './publication.js';
 import { createDefaultProducts } from '../data/catalog.js';
 
+import { deriveKey, seal, sealJSON, unseal, readJSON, unlockVault } from './vault.js';
+
+const STORE_ADMIN = 'admin';
 const DB_NAME = 'luxedelier_showroom_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PRODUCTS = 'products';
 const STORE_MODELS = 'models';
 const DELETED_KEY = 'luxedelier_deleted_ids_v1';
@@ -21,6 +24,7 @@ function openDB() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_ADMIN)) db.createObjectStore(STORE_ADMIN);
       if (!db.objectStoreNames.contains(STORE_PRODUCTS)) {
         db.createObjectStore(STORE_PRODUCTS, { keyPath: 'id' });
       }
@@ -28,7 +32,11 @@ function openDB() {
         db.createObjectStore(STORE_MODELS, { keyPath: 'productId' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onblocked = () => reject(new Error('admin_blocked'));
+    req.onsuccess = () => {
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -55,7 +63,7 @@ function base64ToBuf(b64) {
   return bytes.buffer;
 }
 
-const CACHE_KEY = 'komfai_public_catalog_v2';
+const CACHE_KEY = 'komfai_public_catalog_v3';
 
 function cachedManifest() {
   try { return readManifest(JSON.parse(localStorage.getItem(CACHE_KEY))); }
@@ -66,35 +74,87 @@ export class CatalogDB {
   constructor() {
     this.db = null;
     this.seed = new Map(createDefaultProducts().map(p => [p.id, p]));
-    this.deletedIds = loadDeletedSet();
+    this.deletedIds = new Set();
     this.manifest = cachedManifest();
     this.local = new Map();
     this.products = [];
   }
 
+  #session = null;
+
+  get unlocked() { return Boolean(this.#session); }
+
+  #requireSession() {
+    if (!this.#session) throw new Error('admin_locked');
+    return this.#session;
+  }
+
   async init() {
-    // Public files must also work in browsers with IndexedDB disabled.
-    const remote = fetch('./catalog.json', { cache: 'no-store' })
+    // The public storefront never touches the private database.
+    const published = await fetch('./catalog.json', { cache: 'no-store' })
       .then(resp => resp.ok ? resp.json() : null)
       .then(readManifest).catch(() => null);
-    try {
-      this.db = await openDB();
-      const tx = this.db.transaction(STORE_PRODUCTS, 'readonly');
-      const existing = await reqPromise(tx.objectStore(STORE_PRODUCTS).getAll());
-      for (const p of existing) {
-        // Earlier versions copied every built-in product into IndexedDB.
-        // Only retain actual local edits, uploads and user-created products.
-        if (p.draft != null || p.modelMeta || !this.seed.has(p.id)) {
-          this.local.set(p.id, { ...p, draft: p.draft ?? true });
-        }
-      }
-    } catch (err) {
-      console.warn('Local catalog unavailable:', err);
-      this.db = null;
-    }
-    const published = await remote;
     if (published && published.revision >= this.manifest.revision) this.manifest = published;
     return this.rebuild();
+  }
+
+  async adminInfo() {
+    if (!this.db) this.db = await openDB();
+    const tx = this.db.transaction(STORE_ADMIN, 'readonly');
+    const config = await reqPromise(tx.objectStore(STORE_ADMIN).get('vault'));
+    return { registered: !!config, remember: config?.remember ?? false };
+  }
+
+  async login(credentials) {
+    const config = await reqPromise(this.db.transaction(STORE_ADMIN).objectStore(STORE_ADMIN).get('vault'));
+    const session = await unlockVault(config, credentials);
+    const local = new Map();
+    const records = await reqPromise(this.db.transaction(STORE_PRODUCTS).objectStore(STORE_PRODUCTS).getAll());
+    const updates = [];
+    for (const row of records) {
+      const p = row.sealed ? await readJSON(session.key, 'product:' + row.id, row.sealed) : row;
+      if (p.draft != null || p.modelMeta || !this.seed.has(p.id)) {
+        const product = { ...p, draft: p.draft ?? true };
+        local.set(p.id, product);
+        if (!row.sealed) updates.push(await this.#productRecord(product, session.key));
+      }
+    }
+    // Seal legacy originals before writing anything. A failed first login or
+    // quota error cannot leave a partially encrypted database.
+    const models = [];
+    const keys = await reqPromise(this.db.transaction(STORE_MODELS).objectStore(STORE_MODELS).getAllKeys());
+    for (const id of keys) {
+      const rec = await reqPromise(this.db.transaction(STORE_MODELS).objectStore(STORE_MODELS).get(id));
+      if (rec.buffer) models.push(await this.#modelRecord(id, rec.buffer, session.key));
+    }
+    const tx = this.db.transaction([STORE_ADMIN, STORE_PRODUCTS, STORE_MODELS], 'readwrite');
+    const vault = tx.objectStore(STORE_ADMIN);
+    if (config) vault.put(session.config, 'vault');
+    else vault.add(session.config, 'vault');
+    for (const row of updates) tx.objectStore(STORE_PRODUCTS).put(row);
+    for (const model of models) tx.objectStore(STORE_MODELS).put(model);
+    await txPromise(tx);
+    this.#session = session;
+    this.local = local;
+    this.deletedIds = loadDeletedSet();
+    this.rebuild();
+  }
+
+  lock() {
+    this.#session = null;
+    this.local.clear();
+    this.deletedIds.clear();
+    this.db?.close();
+    this.db = null;
+    this.rebuild();
+  }
+
+  async #productRecord(product, key = this.#requireSession().key) {
+    return { id: product.id, sealed: await sealJSON(key, 'product:' + product.id, product) };
+  }
+
+  async #modelRecord(productId, buffer, key = this.#requireSession().key) {
+    return { productId, sealed: await seal(key, 'model:' + productId, buffer) };
   }
 
   rebuild() {
@@ -110,7 +170,7 @@ export class CatalogDB {
     for (const p of this.local.values()) {
       const published = shared.get(p.id);
       if (p.draft) visible.set(p.id, p);
-      else if (p.modelMeta && p.staticModelUrl && p.staticModelUrl === published?.staticModelUrl) {
+      else if (p.modelMeta && p.preview?.url && p.preview.url === published?.preview?.url) {
         // A different device may have since replaced or removed this file.
         visible.set(p.id, { ...published, modelMeta: p.modelMeta });
       }
@@ -129,13 +189,13 @@ export class CatalogDB {
   getById(id) { return this.products.find(p => p.id === id) || null; }
 
   countUploaded(catId = null) {
-    return this.getByCategory(catId || 'all').filter(p => p.modelMeta || p.staticModelUrl).length;
+    return this.getByCategory(catId || 'all').filter(p => p.modelMeta || p.preview).length;
   }
 
   changes() {
     const changes = this.products.filter(p => p.draft).map(p => ({
       id: p.id, name: p.name, product: p,
-      action: this.shared.get(p.id)?.staticModelUrl && !p.modelMeta && !p.staticModelUrl
+      action: this.shared.get(p.id)?.preview && !p.modelMeta && !p.preview
         ? 'admin_del_3d' : this.shared.has(p.id) ? 'publish_update' : 'publish_add',
     }));
     for (const id of this.deletedIds) {
@@ -145,34 +205,39 @@ export class CatalogDB {
     return changes;
   }
 
-  async publish(token, ids) {
+  async publish(ids, makePreview) {
+    const session = this.#requireSession();
     const changes = this.changes().filter(c => ids.has(c.id));
-    const next = await publishCatalog(token, this.manifest, changes, id => this.getModelRecord(id));
+    const next = await publishCatalog(session.token, this.manifest, changes, makePreview);
     this.manifest = next;
+    if (session !== this.#session) return;
     const published = new Map(next.products.map(p => [p.id, p]));
-    const tx = this.db?.transaction(STORE_PRODUCTS, 'readwrite');
+    const updates = [];
     for (const { id, product } of changes) {
       if (!product) {
         this.deletedIds.delete(id);
       } else if (product === this.local.get(id)) {
-        // Keep the original file for local preview and backups.
-        const clean = { ...product, draft: false, staticModelUrl: published.get(id).staticModelUrl };
+        const clean = { ...product, draft: false, preview: published.get(id).preview };
+        updates.push(await this.#productRecord(clean));
         this.local.set(id, clean);
-        tx?.objectStore(STORE_PRODUCTS).put(clean);
       }
     }
+    const tx = this.db.transaction(STORE_PRODUCTS, 'readwrite');
+    for (const row of updates) tx.objectStore(STORE_PRODUCTS).put(row);
+    await txPromise(tx);
     saveDeletedSet(this.deletedIds);
     this.rebuild();
-    if (tx) await txPromise(tx);
   }
 
   async upsertProduct(product, model = undefined) {
     if (!this.db) throw new Error('IndexedDB unavailable');
     const prod = { ...product, draft: true };
+    const row = await this.#productRecord(prod);
+    const original = model && await this.#modelRecord(prod.id, model.buffer);
     const tx = this.db.transaction([STORE_PRODUCTS, STORE_MODELS], 'readwrite');
-    tx.objectStore(STORE_PRODUCTS).put(prod);
+    tx.objectStore(STORE_PRODUCTS).put(row);
     if (model === null) tx.objectStore(STORE_MODELS).delete(prod.id);
-    else if (model) tx.objectStore(STORE_MODELS).put(model);
+    else if (original) tx.objectStore(STORE_MODELS).put(original);
     await txPromise(tx);
     this.deletedIds.delete(prod.id);
     saveDeletedSet(this.deletedIds);
@@ -190,6 +255,7 @@ export class CatalogDB {
   }
 
   async clearLocal(productId) {
+    this.#requireSession();
     const tx = this.db.transaction([STORE_PRODUCTS, STORE_MODELS], 'readwrite');
     tx.objectStore(STORE_PRODUCTS).delete(productId);
     tx.objectStore(STORE_MODELS).delete(productId);
@@ -202,46 +268,64 @@ export class CatalogDB {
     const buffer = await file.arrayBuffer();
     const modelMeta = { fileName: file.name || 'model.glb', size: buffer.byteLength, uploadedAt: Date.now() };
     const record = { productId, ...modelMeta, buffer };
-    await this.upsertProduct({ ...product, modelMeta, staticModelUrl: undefined }, record);
+    await this.upsertProduct({ ...product, modelMeta, preview: undefined }, record);
     return record;
   }
 
   async getModelRecord(productId) {
-    if (!this.db) return null;
+    const { key } = this.#requireSession();
+    const meta = this.local.get(productId)?.modelMeta;
+    if (!meta) return null;
     const tx = this.db.transaction(STORE_MODELS, 'readonly');
-    return reqPromise(tx.objectStore(STORE_MODELS).get(productId));
+    const row = await reqPromise(tx.objectStore(STORE_MODELS).get(productId));
+    if (!row?.sealed) return null;
+    return { productId, ...meta, buffer: await unseal(key, 'model:' + productId, row.sealed) };
   }
 
   async removeModelFile(productId) {
     const prod = this.getById(productId);
     if (!prod) return;
-    if (this.shared.has(productId) && !this.shared.get(productId).staticModelUrl) {
+    if (this.shared.has(productId) && !this.shared.get(productId).preview) {
       // Discarding a first, unpublished upload restores the public product.
       await this.clearLocal(productId);
       this.rebuild();
       return;
     }
-    await this.upsertProduct({ ...prod, modelMeta: null, staticModelUrl: undefined }, null);
+    await this.upsertProduct({ ...prod, modelMeta: null, preview: undefined }, null);
   }
 
   async exportBundleJSON() {
+    const { key, config } = this.#requireSession();
+    const products = new Map(this.products.map(p => [p.id, p]));
     const models = [];
-    if (this.db) {
-      const tx = this.db.transaction(STORE_MODELS, 'readonly');
-      const all = await reqPromise(tx.objectStore(STORE_MODELS).getAll());
-      for (const { buffer, ...m } of all) {
-        if (this.getById(m.productId)?.modelMeta?.uploadedAt !== m.uploadedAt) continue;
-        models.push({ ...m, dataBase64: encodeBytes(buffer) });
-      }
+    // Include private originals even if another device changed the shared catalog.
+    for (const p of this.local.values()) {
+      if (!p.modelMeta) continue;
+      const rec = await this.getModelRecord(p.id);
+      if (!rec) throw new Error('publish_missing');
+      products.set(p.id, p);
+      const { buffer, ...meta } = rec;
+      models.push({ ...meta, dataBase64: encodeBytes(buffer) });
     }
+    const { iv, ciphertext } = await sealJSON(key, 'backup', { products: [...products.values()], models });
     return JSON.stringify({
-      version: 1, exportedAt: new Date().toISOString(),
-      products: this.products, models,
+      version: 2, salt: encodeBytes(config.salt), iv: encodeBytes(iv), ciphertext: encodeBytes(ciphertext),
     });
   }
 
-  async importBundleJSON(text) {
-    const parsed = JSON.parse(text);
+  async importBundleJSON(text, backupPassword) {
+    const session = this.#requireSession();
+    let parsed = JSON.parse(text);
+    if (parsed.version === 2) {
+      let key = session.key;
+      if (parsed.salt !== encodeBytes(session.config.salt)) {
+        if (!backupPassword) throw new Error('backup_password');
+        key = await deriveKey(backupPassword, base64ToBuf(parsed.salt));
+      }
+      parsed = await readJSON(key, 'backup', {
+        iv: base64ToBuf(parsed.iv), ciphertext: base64ToBuf(parsed.ciphertext),
+      });
+    }
     if (!Array.isArray(parsed.products)) throw new Error('Invalid catalog backup file');
     if (!this.db) throw new Error('IndexedDB unavailable');
     const models = new Map();
@@ -261,15 +345,19 @@ export class CatalogDB {
       if (model) {
         const { fileName, size, uploadedAt } = model;
         prod.modelMeta = { fileName, size, uploadedAt };
-        delete prod.staticModelUrl;
+        delete prod.preview;
       }
       imports.push(prod);
     }
-    const tx = this.db.transaction([STORE_PRODUCTS, STORE_MODELS], 'readwrite');
+    const rows = [];
+    const originals = [];
     for (const p of imports) {
-      tx.objectStore(STORE_PRODUCTS).put(p);
-      if (models.has(p.id)) tx.objectStore(STORE_MODELS).put(models.get(p.id));
+      rows.push(await this.#productRecord(p));
+      if (models.has(p.id)) originals.push(await this.#modelRecord(p.id, models.get(p.id).buffer));
     }
+    const tx = this.db.transaction([STORE_PRODUCTS, STORE_MODELS], 'readwrite');
+    for (const row of rows) tx.objectStore(STORE_PRODUCTS).put(row);
+    for (const model of originals) tx.objectStore(STORE_MODELS).put(model);
     await txPromise(tx);
     for (const p of imports) {
       this.local.set(p.id, p);
@@ -281,6 +369,7 @@ export class CatalogDB {
   }
 
   async resetCatalog() {
+    this.#requireSession();
     if (this.db) {
       const tx = this.db.transaction([STORE_PRODUCTS, STORE_MODELS], 'readwrite');
       tx.objectStore(STORE_PRODUCTS).clear();

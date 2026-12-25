@@ -6,7 +6,7 @@ export function productLink(id) {
   return url.href;
 }
 
-export function openPublication(db, onPublished) {
+export function openPublication(db, publish, onPublished) {
   const changes = db.changes();
   const dialog = document.createElement('dialog');
   dialog.className = 'publish-dialog';
@@ -17,11 +17,6 @@ export function openPublication(db, onPublished) {
       <p>${t('publish_notice')}</p>
       <h3>${t('publish_select')}</h3>
       <div class="publish-items"></div>
-      <p>${t('publish_help')}<br>
-        <a href="https://github.com/settings/personal-access-tokens/new?name=Komfai%20catalog&amp;target_name=aosw001Angsana&amp;contents=write&amp;expires_in=1" target="_blank" rel="noopener noreferrer">${t('publish_token')}</a>
-      </p>
-      <input type="password" id="publish-token" placeholder="github_pat_…" aria-label="GitHub fine-grained token" autocomplete="off" spellcheck="false" required>
-      <small>${t('publish_private')}</small>
     </form>
     <p role="status">${changes.length ? '' : t('publish_empty')}</p>
     <footer>
@@ -31,7 +26,6 @@ export function openPublication(db, onPublished) {
   const form = dialog.querySelector('form');
   const status = dialog.querySelector('[role=status]');
   const list = dialog.querySelector('.publish-items');
-  const field = dialog.querySelector('#publish-token');
   const confirm = dialog.querySelector('#publish-confirm');
   const close = dialog.querySelector('#publish-close');
   for (const change of changes) {
@@ -55,7 +49,7 @@ export function openPublication(db, onPublished) {
   list.addEventListener('change', update);
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', e => { if (close.disabled) e.preventDefault(); });
-  dialog.addEventListener('close', () => { field.value = ''; dialog.remove(); });
+  dialog.addEventListener('close', () => { dialog.remove(); });
   confirm.addEventListener('click', () => form.requestSubmit());
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -65,16 +59,14 @@ export function openPublication(db, onPublished) {
     form.inert = true;
     status.textContent = t('publish_wait');
     status.className = '';
-    const token = field.value.trim();
-    field.value = '';
     try {
-      await db.publish(token, ids);
+      await publish(ids);
       status.textContent = t('publish_done');
       status.className = 'success';
       confirm.hidden = form.hidden = true;
       onPublished();
     } catch (err) {
-      status.textContent = t(err.message?.startsWith('publish_') ? err.message : 'publish_failed');
+      status.textContent = t(/^(preview_|publish_)/.test(err.message) ? err.message : 'publish_failed');
       status.className = 'error';
       form.inert = false;
       update();

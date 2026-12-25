@@ -464,3 +464,29 @@ body.ui-hidden .show-ui-btn { display: inline-flex; }
   .admin-search-wrap .search-input { min-width: 0; }
   .admin-row-status, .admin-row-btns { grid-column: 1 / -1; justify-content: flex-start; }
 }
+
+#btn-lock[hidden] { display: none; }
+#btn-lock { color: #f9dfb4; }
+.admin-shell.login-shell {
+  display: block; width: min(430px, 94vw); height: auto; max-height: 92dvh;
+  overflow: auto; padding: 24px; background: #211b17; line-height: 1.55;
+}
+.login-title, .login-shell footer { display: flex; align-items: center; gap: 10px; color: #f8c47d; }
+.login-title h2 { margin: 0; font-size: 20px; font-weight: 500; color: #fff0d7; }
+.login-shell p { color: var(--muted); margin: 10px 0 16px; }
+.login-shell label { display: block; margin: 10px 0; }
+.login-shell input[type=password] {
+  display: block; margin-top: 4px; border: 1px solid #665648; border-radius: 8px;
+  background: #15110e; width: 100%; padding: 10px; user-select: text; -webkit-user-select: text;
+}
+.login-shell input:focus-visible { outline: 2px solid var(--accent); }
+.login-shell details { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.login-shell summary { cursor: pointer; }
+.login-shell details p, .login-shell .remember { font-size: 12px; }
+.login-shell .remember { display: flex; align-items: center; gap: 5px; }
+.login-shell a { color: #f8c47d; }
+.login-shell footer { margin-top: 16px; justify-content: flex-end; }
+#admin-status { padding: 10px 18px; color: #a9eab6; background: #12291c; }
+#admin-status:empty { display: none; }
+#admin-status.error, .login-shell .error { color: #ffbdac; }
+#admin-status.error { background: #42231c; }

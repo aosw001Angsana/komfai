@@ -1,3 +1,4 @@
+import { showLogin, backupPassword } from './adminLogin.js';
 import { openPublication, productLink } from './publication.js';
 import { TILE_SWATCHES, METALS, LAMP_PRESETS } from '../scene/palette.js';
 import { LUXE_CATEGORIES } from '../data/catalog.js';
@@ -56,6 +57,23 @@ export class UI {
 
     // Admin Back-Office state
     this.adminOpen = false;
+    this.adminBusy = false;
+    this.adminMessage = '';
+    this.backupPassword = backupPassword;
+    const resetTimer = () => {
+      if (!this.act.getCatalogDB().unlocked) return;
+      clearTimeout(this.lockTimer);
+      this.lockTimer = setTimeout(() => {
+        if (this.adminBusy || document.querySelector('.publish-dialog [inert]')) resetTimer();
+        else this.openAdmin(false);
+      }, 15 * 60 * 1000);
+    };
+    this.resetLockTimer = resetTimer;
+    for (const event of ['pointerdown', 'keydown']) window.addEventListener(event, resetTimer);
+    window.addEventListener('pagehide', () => {
+      if (this.act.getCatalogDB().unlocked) this.act.getCatalogDB().lock();
+    });
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
     this.adminCat = state.category || 'modern';
     this.adminSearch = '';
     this.adminAddOpen = false;
@@ -103,6 +121,7 @@ export class UI {
       <!-- Top Right Toolbar (Admin Back-Office + Viewpoint + Capture + Hide + Settings) -->
       <div class="top-right ui-fade">
         <button class="tool-btn glass admin-pill" id="btn-admin">${ICON.admin}<span class="lbl">${t('admin_btn')}</span></button>
+        <button class="tool-btn glass" id="btn-lock" ${this.act.getCatalogDB().unlocked ? '' : 'hidden'}>${t('admin_logout')}</button>
         <button class="tool-btn glass" id="btn-view">${ICON.eye}<span class="lbl">${t('viewpoint')}</span></button>
         <button class="tool-btn glass sq-icon" id="btn-save" title="${t('save_pic')}" aria-label="${t('save_pic')}">${ICON.cam}</button>
         <button class="tool-btn glass sq-icon" id="btn-hide" title="${t('hide_ui')} (H)" aria-label="${t('hide_ui')}">${ICON.eyeOff}</button>
@@ -222,7 +241,38 @@ export class UI {
     if (this.adminOpen) this._renderAdmin();
   }
 
-  openAdmin(open = true, catId = null) {
+  setAdminStatus(message, busy = false, error = false) {
+    this.adminBusy = busy;
+    this.adminMessage = message;
+    this.adminError = error;
+    const bar = this.root.querySelector('#admin-status');
+    if (bar) {
+      bar.textContent = message;
+      bar.classList.toggle('error', error);
+    }
+    this.root.querySelector('#admin-shell').inert = busy;
+  }
+
+  openAdmin(open = true, catId = null, preview = false) {
+    const shell = this.root.querySelector('#admin-shell');
+    if (this.adminBusy || shell.querySelector('#admin-login[inert]')) return;
+    if (!open) {
+      shell.replaceChildren();
+      if (!preview && this.act.getCatalogDB().unlocked) {
+        document.querySelectorAll('.publish-dialog').forEach(d => d.close());
+        clearTimeout(this.lockTimer);
+        this.adminMessage = this.adminSearch = '';
+        this.adminAddOpen = false;
+        this.act.onLock();
+      }
+      this.root.querySelector('#btn-lock').hidden = !this.act.getCatalogDB().unlocked;
+      if (location.hash === '#admin' || location.search.includes('admin=')) {
+        const url = new URL(location.href);
+        url.hash = '';
+        url.searchParams.delete('admin');
+        history.replaceState(null, '', url);
+      }
+    }
     this.adminOpen = open;
     if (catId) this.adminCat = catId;
     else if (open) this.adminCat = this.state.category;
@@ -246,13 +296,13 @@ export class UI {
     // When user types a search query, search across ALL 541 Luxe Delier products!
     let prods = q ? db.getAll() : db.getByCategory(s.category);
     if (q) prods = prods.filter((p) => p.name.toLowerCase().includes(q));
-    if (this.storeOnlyUploaded) prods = prods.filter((p) => p.modelMeta || p.staticModelUrl);
+    if (this.storeOnlyUploaded) prods = prods.filter((p) => p.modelMeta || p.preview);
 
     if (prods.length === 0) {
       return `<div style="grid-column:1/-1;text-align:center;padding:18px 8px;color:var(--muted);font-size:12px">${t('no_products')}</div>`;
     }
     return prods.map((p) => {
-      const hasCustom = Boolean(p.modelMeta || p.staticModelUrl);
+      const hasCustom = Boolean(p.modelMeta || p.preview);
       return `<button class="prod-card ${s.productId === p.id ? 'active' : ''}" data-prod="${esc(p.id)}" title="${esc(p.name)} (${t('cat_' + p.category)})">
         <div class="prod-thumb-wrap">
           ${p.thumb
@@ -430,11 +480,11 @@ export class UI {
     const slice = list.slice(0, limit);
 
     const rowsHtml = slice.map((p) => {
-      const has3d = Boolean(p.modelMeta || p.staticModelUrl);
+      const has3d = Boolean(p.modelMeta || p.preview);
       const statusTxt = p.modelMeta
         ? `✓ ${esc(p.modelMeta.fileName)} (${fmtSize(p.modelMeta.size)})`
-        : p.staticModelUrl
-          ? `✓ ${t('publish_live')} · 3D`
+        : p.preview
+          ? `✓ ${t('publish_live')} · 360°`
           : t('admin_status_none');
       return `<div class="admin-row ${has3d ? 'has-3d' : ''}" data-adm-row="${esc(p.id)}">
         <div class="admin-row-thumb">
@@ -471,6 +521,14 @@ export class UI {
     const shell = this.root.querySelector('#admin-shell');
     if (!shell) return;
     const db = this.act.getCatalogDB();
+    if (!db.unlocked) {
+      showLogin(shell, db, () => {
+        this.resetLockTimer();
+        this.refreshAll();
+      });
+      return;
+    }
+    shell.classList.remove('login-shell');
     const totalCount = db.getAll().length;
     const totalUp = db.countUploaded();
     const pending = db.changes().length;
@@ -489,6 +547,7 @@ export class UI {
         </div>
       </div>
 
+      <div id="admin-status" class="${this.adminError ? 'error' : ''}" role="status">${esc(this.adminMessage)}</div>
       <div class="admin-toolbar">
         <div class="admin-cat-tabs">
           <button class="chip ${this.adminCat === 'all' ? 'active' : ''}" data-adm-cat="all">
@@ -670,16 +729,19 @@ export class UI {
       if (e.target === modal) { this.openAdmin(false); return; }
       const btn = e.target.closest('button');
       if (!btn) return;
-      if (btn.id === 'adm-close') {
-        this.openAdmin(false);
-      } else if (btn.id === 'adm-toggle-add') {
+      if (btn.id === 'adm-close') { this.openAdmin(false); return; }
+      if (!this.act.getCatalogDB().unlocked || this.adminBusy) return;
+      if (btn.id === 'adm-toggle-add') {
         this.adminAddOpen = !this.adminAddOpen;
         this._renderAdmin();
       } else if (btn.id === 'add-cancel') {
         this.adminAddOpen = false;
         this._renderAdmin();
       } else if (btn.id === 'adm-publish') {
-        openPublication(this.act.getCatalogDB(), () => this.refreshAll());
+        openPublication(this.act.getCatalogDB(), this.act.onPublish, () => {
+          this.setAdminStatus(t('publish_done'));
+          this.refreshAll();
+        });
       } else if (btn.id === 'adm-export') {
         this.act.onAdminExport();
       } else if (btn.dataset.admCat) {
@@ -693,7 +755,7 @@ export class UI {
         if (listEl) listEl.innerHTML = this._renderAdminRowsHTML();
       } else if (btn.dataset.admPreview) {
         const pid = btn.dataset.admPreview;
-        this.openAdmin(false);
+        this.openAdmin(false, null, true);
         this.act.onSelectProduct(pid);
         this._renderPanelBody();
       } else if (btn.dataset.admDel3d) {
@@ -704,6 +766,7 @@ export class UI {
     });
 
     modal.addEventListener('input', (e) => {
+      if (!this.act.getCatalogDB().unlocked || this.adminBusy) return;
       if (e.target.id === 'adm-search') {
         this.adminSearch = e.target.value;
         const listEl = modal.querySelector('#adm-list');
@@ -712,6 +775,7 @@ export class UI {
     });
 
     modal.addEventListener('change', (e) => {
+      if (!this.act.getCatalogDB().unlocked || this.adminBusy) return;
       const el = e.target;
       if (el.dataset.admUpload && el.files?.[0]) {
         const pid = el.dataset.admUpload;
@@ -730,6 +794,7 @@ export class UI {
     });
 
     modal.addEventListener('submit', (e) => {
+      if (!this.act.getCatalogDB().unlocked || this.adminBusy) return;
       if (e.target.id !== 'adm-add-form') return;
       e.preventDefault();
       const name = modal.querySelector('#add-name').value.trim();
@@ -758,6 +823,7 @@ export class UI {
       this.openLamp = null;
       this._syncPopovers();
     };
+    r.querySelector('#btn-lock').addEventListener('click', () => this.openAdmin(false));
     r.querySelector('#btn-admin').addEventListener('click', () => this.openAdmin(!this.adminOpen));
     r.querySelector('#btn-view').addEventListener('click', () => togglePop('view'));
     r.querySelector('#btn-settings').addEventListener('click', () => togglePop('settings'));
