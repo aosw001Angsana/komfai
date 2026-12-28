@@ -38,3 +38,30 @@ export const instructions = [
   'Numbers with inclusive limits: ' + JSON.stringify(ranges) + '. time is decimal local hour. Normal brightness is 1.',
   'Sofa, chair, seating, sideLamps and layout apply to living only. Select living and enable furniture for requests to add those. Plants and rug exist in both rooms. Use open for space, lounge for relaxed seating, conversation for a closer layout.',
 ].join('\n');
+
+// Compact positional format keeps all possible settings within a job title.
+const fields = [...Object.keys(choices), ...colors, ...switches, ...Object.keys(ranges)];
+export function packDesign(value) {
+  const plan = validateDesign(value);
+  return 'v1.' + fields.map(key => {
+    const item = plan[key];
+    if (typeof item === 'boolean') return item ? 'y' : 'n';
+    if (typeof item === 'number') return Math.round(item * 100);
+    return item?.replace('#', '') ?? '';
+  }).join('.');
+}
+
+export function unpackDesign(value) {
+  const [version, ...items] = value.split('.');
+  if (version !== 'v1' || items.length !== fields.length) throw new Error('invalid');
+  const patch = {};
+  items.forEach((item, i) => {
+    if (!item) return;
+    const key = fields[i];
+    if (switches.includes(key) && ['y', 'n'].includes(item)) patch[key] = item === 'y';
+    else if (colors.includes(key)) patch[key] = '#' + item;
+    else if (Object.hasOwn(ranges, key) && /^\d{1,4}$/.test(item)) patch[key] = Number(item) / 100;
+    else patch[key] = item;
+  });
+  return validateDesign(patch);
+}
