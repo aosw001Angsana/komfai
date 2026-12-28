@@ -1,7 +1,7 @@
-import { setRoomPreset } from '../state.js';
+import { setRoomPreset, viewZoom, ZOOM } from '../state.js';
 import { showLogin, backupPassword } from './adminLogin.js';
 import { openPublication, productLink } from './publication.js';
-import { TILE_SWATCHES, METALS, LAMP_PRESETS, ROOM_PRESETS } from '../scene/palette.js';
+import { TILE_SWATCHES, LAMP_PRESETS, ROOM_PRESETS } from '../scene/palette.js';
 import { LUXE_CATEGORIES } from '../data/catalog.js';
 import { SUPPORTED_EXTENSIONS } from '../scene/uploader.js';
 import { TIME_PRESETS } from '../scene/sky.js';
@@ -222,6 +222,13 @@ export class UI {
             </div>`;
           }).join('')}
           <button class="chip glass" id="btn-all-lamps"></button>
+          <div class="zoom-control glass" role="group" aria-label="${t('zoom')}">
+            <label for="sl-zoom">${t('zoom')}</label>
+            <button id="btn-zoom-out" aria-label="${t('zoom_out')}" title="${t('zoom_out')}">−</button>
+            <input id="sl-zoom" type="range" min="${ZOOM.min}" max="${ZOOM.max}" step="1">
+            <button id="btn-zoom-in" aria-label="${t('zoom_in')}" title="${t('zoom_in')}">+</button>
+            <button id="btn-zoom-reset" aria-label="${t('zoom_reset')}" title="${t('zoom_reset')}"></button>
+          </div>
         </div>
 
         <div class="time-strip glass">
@@ -245,6 +252,7 @@ export class UI {
     if (this.adminOpen) this._renderAdmin();
     this._syncAllLampsButton();
     this._syncTimePresetHighlight();
+    this.syncZoom();
     this._bind();
   }
 
@@ -335,10 +343,7 @@ export class UI {
     if (s.tab === 'products') {
       const db = this.act.getCatalogDB();
       const totalAll = db.getAll().length;
-      const activeProd = db.getById(s.productId);
-      const catInfo = LUXE_CATEGORIES.find((c) => c.id === s.category) || LUXE_CATEGORIES[0];
       const f = s.fixture;
-      const m = s.materials;
       const met = this.act.getFixtureMetrics();
       const spanVal = Math.max(5, met.spanCm);
       const scaleMax = Math.max(350, Math.ceil((spanVal + 50) / 50) * 50);
@@ -411,20 +416,6 @@ export class UI {
           <span class="sec-row"><span class="sec-label">${t('fix_rotate')}</span><output id="out-rot">${Math.round(f.rotDeg)}°</output></span>
           <input id="sl-rot" type="range" min="0" max="360" step="5" value="${f.rotDeg}">
         </label>
-
-        <div class="sec">
-          <div class="sec-row">
-            <span class="sec-label">${t('fix_metal')}</span>
-            <label class="color-pill" style="--c:${m.metal}"><input type="color" data-mat-input="metal" value="${m.metal}"></label>
-          </div>
-          <div class="pills-wrap">
-            ${Object.keys(METALS).map((mk) =>
-              `<button class="chip ${m.metalPreset === mk ? 'active' : ''}" data-metal="${mk}">${t('mt_' + mk)}</button>`
-            ).join('')}
-          </div>
-        </div>
-
-        <a class="store-link" href="${esc(/^https?:\/\//i.test(activeProd?.url) ? activeProd.url : catInfo.url)}" target="_blank" rel="noopener">${t('visit_product')}</a>
       `;
     } else {
       const m = s.materials;
@@ -682,14 +673,6 @@ export class UI {
       } else if (btn.dataset.prod) {
         this.act.onSelectProduct(btn.dataset.prod);
         this._renderPanelBody();
-      } else if (btn.dataset.metal) {
-        const p = METALS[btn.dataset.metal];
-        this.state.materials.metalPreset = btn.dataset.metal;
-        this.state.materials.metal = p.color;
-        this.state.materials.metalRough = p.roughness;
-        this.state.materials.metalness = p.metalness;
-        this._renderPanelBody();
-        this.act.onMaterialChange();
       } else if (btn.dataset.roomCard) {
         this.selectRoom(btn.dataset.roomCard);
       } else if (btn.dataset.preset || btn.dataset.seating || btn.dataset.roomHistory) {
@@ -736,7 +719,6 @@ export class UI {
         const k = el.dataset.matInput;
         this.state.materials[k] = el.value;
         el.parentElement.style.setProperty('--c', el.value);
-        if (k === 'metal') this.state.materials.metalPreset = '';
         this.act.onMaterialChange();
       } else if (el.id === 'sl-scale' || el.id === 'num-size-cm') {
         const raw = Number(el.value);
@@ -875,6 +857,10 @@ export class UI {
     r.querySelectorAll('[data-view]').forEach((b) =>
       b.addEventListener('click', () => this.selectView(b.dataset.view))
     );
+    r.querySelector('#sl-zoom').addEventListener('input', e => this.act.onZoom(e.target.valueAsNumber));
+    r.querySelector('#btn-zoom-out').addEventListener('click', () => this.act.onZoom(viewZoom(this.state) - ZOOM.step));
+    r.querySelector('#btn-zoom-in').addEventListener('click', () => this.act.onZoom(viewZoom(this.state) + ZOOM.step));
+    r.querySelector('#btn-zoom-reset').addEventListener('click', () => this.act.onZoom(100));
     r.querySelector('#sl-eye').addEventListener('input', (e) => {
       this.state.eyeLevel = +e.target.value;
       r.querySelector('#out-eye').textContent = `${this.state.eyeLevel.toFixed(2)} m`;
@@ -1140,12 +1126,14 @@ export class UI {
     this._syncTimePresetHighlight();
   }
 
-  syncFov(fov) {
-    this.state.fov = fov;
-    const sl = this.root.querySelector('#sl-fov');
-    const out = this.root.querySelector('#out-fov');
-    if (sl) sl.value = String(Math.round(fov));
-    if (out) out.textContent = `${Math.round(fov)}°`;
+  syncZoom() {
+    const percent = viewZoom(this.state);
+    const slider = this.root.querySelector('#sl-zoom');
+    slider.value = String(percent);
+    slider.setAttribute('aria-valuetext', `${percent}%`);
+    this.root.querySelector('#btn-zoom-reset').textContent = `${percent}%`;
+    this.root.querySelector('#btn-zoom-out').disabled = percent <= ZOOM.min;
+    this.root.querySelector('#btn-zoom-in').disabled = percent >= ZOOM.max;
   }
 
   syncFixtureSliders(skipId = null) {
@@ -1203,6 +1191,7 @@ export class UI {
 
   selectView(name, { keepCatalog = false } = {}) {
     this.state.view = name;
+    this.syncZoom();
     this.root.classList.toggle('fixture-focus', name === 'chandelier');
     if (!keepCatalog) {
       this.root.classList.remove('catalog-open');

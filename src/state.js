@@ -19,6 +19,8 @@ export function defaultState() {
     exposure: -0.15,
     eyeLevel: 1.70,
     fov: 65,
+    roomZoom: 100,
+    fixtureZoom: 100,
     view: 'room',
     time: 16.75, // warm golden afternoon showroom light (highlights golden cove LEDs + sparkling crystals!)
     clouds: 0.22,
@@ -68,6 +70,22 @@ export function setRoomPreset(state, name) {
   state.lamps.cove = { on: true, color: p.light, brightness: p.coveBrightness };
 }
 
+export const ZOOM = { min: 50, max: 250, step: 10 };
+
+function clampZoom(value) {
+  return Number.isFinite(value) ? Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(value))) : 100;
+}
+
+export function viewZoom(state, view = state.view) {
+  return view === 'chandelier' ? state.fixtureZoom : state.roomZoom;
+}
+
+export function setViewZoom(state, percent) {
+  const key = state.view === 'chandelier' ? 'fixtureZoom' : 'roomZoom';
+  state[key] = clampZoom(percent);
+  return state[key];
+}
+
 export function loadState() {
   const base = defaultState();
   try {
@@ -77,6 +95,8 @@ export function loadState() {
     return {
       ...base,
       ...saved,
+      roomZoom: clampZoom(saved.roomZoom),
+      fixtureZoom: clampZoom(saved.fixtureZoom),
       decor: { ...base.decor, ...(saved.decor || {}) },
       fixture: { ...base.fixture, ...(saved.fixture || {}) },
       materials: { ...base.materials, ...(saved.materials || {}) },

@@ -20,7 +20,7 @@ import { CATEGORY_MAP } from './data/catalog.js';
 import { SkySystem } from './scene/sky.js';
 import { Controller } from './controls/Controller.js';
 import { fixtureBounds, fixtureView } from './controls/fixtureView.js';
-import { defaultState, loadState, saveState, clearSavedState, LayoutHistory } from './state.js';
+import { defaultState, loadState, saveState, clearSavedState, LayoutHistory, viewZoom, setViewZoom } from './state.js';
 import { UI } from './ui/UI.js';
 import { setLang, t } from './ui/i18n.js';
 
@@ -406,6 +406,13 @@ async function boot() {
   let pendingScreenshot = false;
   let timeAnim = null;
 
+  function applyZoom(percent) {
+    const zoom = setViewZoom(state, percent);
+    controller.setZoom(zoom);
+    ui?.syncZoom();
+    saveState(state);
+  }
+
   const controller = new Controller({
     camera,
     canvas,
@@ -453,7 +460,8 @@ async function boot() {
         ui?.syncHistory(history.canUndo(), history.canRedo());
         saveState(state);
       },
-      onFovWheel: (fov) => { ui?.syncFov(fov); saveState(state); },
+      getZoom: (view) => viewZoom(state, view),
+      onZoom: applyZoom,
       onUndo: () => doUndo(),
       onRedo: () => doRedo(),
       onToggleMode: () => ui?.setMode(state.mode === 'look' ? 'move' : 'look'),
@@ -735,6 +743,7 @@ async function boot() {
     onVisibilityChange: refitFixture,
     onViewSelect: (v) => { controller.goView(v); saveState(state); },
     onEyeLevel: (y) => { controller.setEyeLevel(y); saveState(state); },
+    onZoom: applyZoom,
     onFov: (fov) => { controller.setFov(fov); saveState(state); },
     onQuality: (q) => { applyQuality(q); saveState(state); },
     onDenoiseToggle: (enabled) => {
