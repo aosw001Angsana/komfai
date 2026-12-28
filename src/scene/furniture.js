@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addContact, addPainting, addRug, block, books, place, vase } from './interior.js';
+import { showSideLamps } from '../state.js';
 
 // Each plant is a single mesh. A folded blade catches highlights along its spine.
 function foliage(group, material) {
@@ -263,10 +264,16 @@ export function createLivingFurniture(mats) {
     addArmchair(pivot, mats, side * 1.75, 0.44, -side * 1.2);
     return pivot;
   });
+  let activeDecor = { sideLamps: true };
+  let activeMount = 'ceiling';
+  const syncSideLamps = () => {
+    lamps.visible = showSideLamps(activeDecor, activeMount);
+  };
   group.userData.styleRoom = style => {
+    activeDecor = style;
     rug.visible = style.rug;
     seating.visible = style.seating;
-    lamps.visible = style.sideLamps;
+    syncSideLamps();
     plants.visible = style.plants;
     const [dx, dz, angle] = style.layout === 'open' ? [0.33, 0.39, 0.36]
       : style.layout === 'lounge' ? [-0.29, 0.61, -0.17] : [0, 0, 0];
@@ -276,6 +283,10 @@ export function createLivingFurniture(mats) {
       pivot.position.set(side * dx, 0, dz + side * 0.085);
       chair.rotation.y = -side * (1.2 + angle);
     });
+  };
+  group.userData.setMount = mount => {
+    activeMount = mount;
+    syncSideLamps();
   };
 
   for (const z of [-0.97, -0.1, 0.77, 1.64]) {

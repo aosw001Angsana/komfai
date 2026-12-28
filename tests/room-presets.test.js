@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultState, setRoomPreset } from '../src/state.js';
+import { defaultState, setRoomPreset, showSideLamps } from '../src/state.js';
 
 test('manual room presets preserve the room, product and placement', () => {
   const room = defaultState();
@@ -26,4 +26,18 @@ test('an unknown preset leaves the existing room unchanged', () => {
   const room = defaultState();
   setRoomPreset(room, 'other');
   assert.deepEqual(room, defaultState());
+});
+
+test('Floor + Table hides decorative living-room side lamps across all presets', () => {
+  const room = defaultState();
+  assert.equal(showSideLamps(room.decor, 'ceiling'), true);
+  assert.equal(showSideLamps(room.decor, 'wall'), true);
+  assert.equal(showSideLamps(room.decor, 'floor'), false);
+  for (const preset of ['ivory', 'grove', 'dusk']) {
+    setRoomPreset(room, preset);
+    assert.equal(showSideLamps(room.decor, 'floor'), false);
+    assert.equal(showSideLamps(room.decor, 'ceiling'), true);
+  }
+  room.decor.sideLamps = false;
+  assert.equal(showSideLamps(room.decor, 'ceiling'), false);
 });
