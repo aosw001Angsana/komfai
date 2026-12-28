@@ -57,7 +57,8 @@ function makeFixtureMaterials(metalMat) {
     side: THREE.DoubleSide,
   });
   const marbleMat = new THREE.MeshStandardMaterial({ color: '#ede9e0', roughness: 0.25 });
-  return { metalMat, crystalMat, opalMat, candleMat, shadeMat, marbleMat };
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#5c3a28', roughness: 0.46, metalness: 0.04 });
+  return { metalMat, crystalMat, opalMat, candleMat, shadeMat, marbleMat, woodMat };
 }
 
 function finalizeFixture(root, parts, mats, lightY, lightIntensity, lightDist) {
@@ -80,6 +81,7 @@ function finalizeFixture(root, parts, mats, lightY, lightIntensity, lightDist) {
   if (parts.candle?.length) tag(new THREE.Mesh(mergeGeometries(parts.candle, false), mats.candleMat));
   if (parts.shade?.length) tag(new THREE.Mesh(mergeGeometries(parts.shade, false), mats.shadeMat));
   if (parts.marble?.length) tag(new THREE.Mesh(mergeGeometries(parts.marble, false), mats.marbleMat));
+  if (parts.wood?.length) tag(new THREE.Mesh(mergeGeometries(parts.wood, false), mats.woodMat));
 
   Object.values(parts).forEach((arr) => arr?.forEach((g) => g.dispose()));
 
@@ -455,14 +457,18 @@ function buildWallSconce(metalMat, variant) {
   return fixture;
 }
 
-// 8. FLOOR + TABLE — Luxury marble-base brass floor lamp & matching table lamp pair
+// 8. FLOOR + TABLE — Luxury marble-base brass floor lamp & matching table lamp on a walnut/marble side table
 function buildFloorTable(metalMat) {
   const root = new THREE.Group();
   const mats = makeFixtureMaterials(metalMat);
-  const parts = { metal: [], crystal: [], opal: [], shade: [], marble: [] };
+  const parts = { metal: [], crystal: [], opal: [], shade: [], marble: [], wood: [] };
   const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const s = new THREE.Vector3(1, 1, 1);
+  const p = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
 
-  // Left: Tall luxury floor lamp (1.72 m tall)
+  // Left: Tall luxury floor lamp (1.69 m tall)
   const fx = -0.55;
   m.makeTranslation(fx, 0.03, 0); parts.marble.push(prep(new THREE.CylinderGeometry(0.17, 0.19, 0.06, 28), m));
   m.makeTranslation(fx, 0.78, 0); parts.metal.push(prep(new THREE.CylinderGeometry(0.015, 0.018, 1.48, 16), m));
@@ -470,13 +476,54 @@ function buildFloorTable(metalMat) {
   m.makeTranslation(fx, 1.54, 0); parts.shade.push(prep(new THREE.CylinderGeometry(0.19, 0.25, 0.30, 32, 1, true), m));
   m.makeTranslation(fx, 1.39, 0); parts.metal.push(prep(new THREE.TorusGeometry(0.25, 0.006, 8, 32), m.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))));
 
-  // Right: Accent pedestal + matching luxury table lamp
+  // Right: Sculpted 4-legged walnut & marble round side table (y = 0 .. 0.68 m)
   const tx = 0.55;
-  m.makeTranslation(tx, 0.34, 0); parts.marble.push(prep(new THREE.CylinderGeometry(0.22, 0.24, 0.68, 28), m));
+  const topProfile = [
+    [0, 0.648], [0.264, 0.648], [0.270, 0.654], [0.270, 0.674], [0.262, 0.680], [0, 0.680],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  m.makeTranslation(tx, 0, 0);
+  parts.marble.push(prep(new THREE.LatheGeometry(topProfile, 48), m));
+  // Brushed brass tabletop gallery rim & warm walnut apron skirt
+  m.makeTranslation(tx, 0.642, 0);
+  parts.metal.push(prep(new THREE.CylinderGeometry(0.274, 0.270, 0.024, 48), m));
+  m.makeTranslation(tx, 0.614, 0);
+  parts.wood.push(prep(new THREE.CylinderGeometry(0.244, 0.240, 0.036, 40), m));
+
+  // Four gently splayed tapered walnut legs with brass sabots and flat floor glides
+  const addSegment = (target, a, b, rTop, rBot) => {
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    q.setFromUnitVectors(up, dir.normalize());
+    m.compose(a.clone().add(b).multiplyScalar(0.5), q, s);
+    target.push(prep(new THREE.CylinderGeometry(rTop, rBot, len, 14), m));
+  };
+  for (let i = 0; i < 4; i++) {
+    const ang = Math.PI / 4 + i * (Math.PI / 2);
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const topPt = new THREE.Vector3(tx + ca * 0.205, 0.610, sa * 0.205);
+    const botPt = new THREE.Vector3(tx + ca * 0.248, 0.004, sa * 0.248);
+    const woodStart = botPt.clone().lerp(topPt, 0.13);
+    const footEnd = botPt.clone().lerp(topPt, 0.15);
+    addSegment(parts.wood, woodStart, topPt, 0.017, 0.0125);
+    addSegment(parts.metal, botPt, footEnd, 0.0132, 0.0112);
+    // Level brass foot pad resting flush at y = 0
+    m.makeTranslation(botPt.x, 0.004, botPt.z);
+    parts.metal.push(prep(new THREE.CylinderGeometry(0.012, 0.013, 0.008, 14), m));
+  }
+
+  // Lower walnut shelf encircled by a slim brass stretcher ring tying the 4 legs together
+  m.compose(p.set(tx, 0.195, 0), q.setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), s);
+  parts.metal.push(prep(new THREE.TorusGeometry(0.234, 0.0075, 8, 44), m));
+  m.makeTranslation(tx, 0.198, 0);
+  parts.wood.push(prep(new THREE.CylinderGeometry(0.228, 0.226, 0.018, 40), m));
+
+  // Matching luxury table lamp seated flush on the marble tabletop (y = 0.68 .. 1.29 m)
   m.makeTranslation(tx, 0.70, 0); parts.metal.push(prep(new THREE.CylinderGeometry(0.10, 0.11, 0.04, 24), m));
   m.makeTranslation(tx, 0.94, 0); parts.metal.push(prep(new THREE.CylinderGeometry(0.012, 0.014, 0.44, 14), m));
   m.makeTranslation(tx, 1.15, 0); parts.opal.push(prep(new THREE.SphereGeometry(0.048, 14, 12), m));
   m.makeTranslation(tx, 1.18, 0); parts.shade.push(prep(new THREE.CylinderGeometry(0.13, 0.18, 0.22, 28, 1, true), m));
+  m.makeTranslation(tx, 1.07, 0); parts.metal.push(prep(new THREE.TorusGeometry(0.18, 0.005, 8, 28), m.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))));
 
   return finalizeFixture(root, parts, mats, 1.38, 15, 14);
 }
