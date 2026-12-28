@@ -829,6 +829,7 @@ export async function createRoomsManager() {
     setMount(mount) {
       salonWallDecor.panel.visible = mount === 'wall';
       salonWallDecor.painting.visible = mount !== 'wall';
+      livingFurniture.userData.setMount?.(mount);
     },
     setShowFurniture,
     setDecor(decor) {

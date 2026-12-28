@@ -70,6 +70,10 @@ export function setRoomPreset(state, name) {
   state.lamps.cove = { on: true, color: p.light, brightness: p.coveBrightness };
 }
 
+export function showSideLamps(decor, mount) {
+  return Boolean(decor?.sideLamps) && mount !== 'floor';
+}
+
 export const ZOOM = { min: 50, max: 250, step: 10 };
 
 function clampZoom(value) {
