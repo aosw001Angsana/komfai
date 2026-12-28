@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { fixtureBounds, fixtureView } from '../src/controls/fixtureView.js';
 import { createCategoryFixture } from '../src/scene/fixtures.js';
 import { loadUploaded3DBuffer } from '../src/scene/uploader.js';
+import { createStudioEnvironment } from '../src/scene/studioEnv.js';
 
 const room = { w: 7.6, d: 10.7, h: 6.2 };
 const desktop = { width: 1150, height: 740, left: 320, top: 106, bottom: 145 };
@@ -105,3 +106,73 @@ for (const [mount, center, size] of [
     }
   });
 }
+
+test('createStudioEnvironment builds a gap-free dome with wrap softboxes and disposes cleanly', () => {
+  const studio = createStudioEnvironment();
+  const meshes = [];
+  studio.traverse(obj => { if (obj.isMesh) meshes.push(obj); });
+  assert.ok(meshes.length >= 7, 'expected enclosing dome plus wrap-around studio softboxes');
+  assert.ok(meshes.every(m => m.material.isMeshBasicMaterial), 'studio env meshes must be self-lit');
+  studio.dispose();
+});
+
+test('uploaded glTF metallic materials receive studio envMap, calibrated intensity, and mirror roughness floor', async () => {
+  // Minimal valid GLB 2.0 with 2 triangles: polished gold (m=1, r=0) and matte diffuser (m=0, r=0.5).
+  const verts = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const binBytes = new Uint8Array(verts.buffer);
+  const gltf = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ mesh: 0 }, { mesh: 1 }],
+    materials: [
+      { name: 'GoldRing', pbrMetallicRoughness: { baseColorFactor: [0.9, 0.76, 0.43, 1], metallicFactor: 1.0, roughnessFactor: 0.0 } },
+      { name: 'WhiteDiffuser', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0.0, roughnessFactor: 0.5 } },
+    ],
+    meshes: [
+      { primitives: [{ attributes: { POSITION: 0 }, material: 0 }] },
+      { primitives: [{ attributes: { POSITION: 0 }, material: 1 }] },
+    ],
+    buffers: [{ byteLength: binBytes.byteLength }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: binBytes.byteLength }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }],
+  };
+  const jsonRaw = new TextEncoder().encode(JSON.stringify(gltf));
+  const jsonPad = (4 - (jsonRaw.byteLength % 4)) % 4;
+  const binPad = (4 - (binBytes.byteLength % 4)) % 4;
+  const totalLen = 12 + 8 + jsonRaw.byteLength + jsonPad + 8 + binBytes.byteLength + binPad;
+  const glb = new ArrayBuffer(totalLen);
+  const view = new DataView(glb);
+  const bytes = new Uint8Array(glb);
+  view.setUint32(0, 0x46546c67, true); // 'glTF'
+  view.setUint32(4, 2, true);          // version 2
+  view.setUint32(8, totalLen, true);
+  view.setUint32(12, jsonRaw.byteLength + jsonPad, true);
+  view.setUint32(16, 0x4e4f534a, true); // 'JSON'
+  bytes.set(jsonRaw, 20);
+  bytes.fill(0x20, 20 + jsonRaw.byteLength, 20 + jsonRaw.byteLength + jsonPad);
+  const binChunk = 20 + jsonRaw.byteLength + jsonPad;
+  view.setUint32(binChunk, binBytes.byteLength + binPad, true);
+  view.setUint32(binChunk + 4, 0x004e4942, true); // 'BIN\0'
+  bytes.set(binBytes, binChunk + 8);
+
+  const fakeEnvMap = new THREE.Texture();
+  const fixture = await loadUploaded3DBuffer(glb, 'gold-ring.glb', 'ceiling', null, { envMap: fakeEnvMap });
+
+  const mats = {};
+  fixture.group.traverse(obj => {
+    if (obj.isMesh && obj.material?.name) mats[obj.material.name] = obj.material;
+  });
+  assert.equal(mats.GoldRing.envMap, fakeEnvMap);
+  assert.equal(mats.WhiteDiffuser.envMap, fakeEnvMap);
+  assert.ok(mats.GoldRing.roughness >= 0.06, `expected roughness floor >= 0.06, got ${mats.GoldRing.roughness}`);
+  assert.equal(mats.WhiteDiffuser.roughness, 0.5);
+  assert.ok(mats.GoldRing.envMapIntensity > 0.95 && mats.GoldRing.envMapIntensity < 1.1);
+  assert.ok(mats.WhiteDiffuser.envMapIntensity >= 0.45 && mats.WhiteDiffuser.envMapIntensity <= 0.55);
+
+  fixture.setLamp(false, '#ffd39e', 1);
+  assert.ok(mats.GoldRing.envMapIntensity > 0.7, 'gold metal should stay clearly visible even with lamp off');
+  fixture.setLamp(true, '#ffd39e', 1);
+  assert.ok(mats.GoldRing.envMapIntensity > 1.0, 'gold metal should reach full studio brilliance with lamp on');
+});
+

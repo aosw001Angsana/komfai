@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createRoomsManager } from './scene/rooms.js';
 import { createCategoryFixture } from './scene/fixtures.js';
 import { loadUploaded3DBuffer } from './scene/uploader.js';
+import { createStudioEnvironment } from './scene/studioEnv.js';
 import { renderTurntable, loadTurntable } from './scene/preview.js';
 import { CatalogDB } from './storage/catalogDB.js';
 import { DriveSession } from './storage/driveBackup.js';
@@ -97,9 +98,14 @@ async function boot() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(state.fov, innerWidth / innerHeight, 0.05, 160);
 
-  // Single startup PMREM bake for glossy marble, velvet, brass & crystal reflections
+  // Single startup PMREM bake for room architecture + dedicated smooth studio IBL for uploaded 3D fixtures
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const roomEnvScene = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(roomEnvScene, 0.04).texture;
+  roomEnvScene.dispose();
+  const studioEnvScene = createStudioEnvironment();
+  const fixtureEnv = pmrem.fromScene(studioEnvScene, 0.06).texture;
+  studioEnvScene.dispose();
   pmrem.dispose();
 
   // Build BOTH furnished luxury rooms + lush European garden outside windows!
@@ -226,7 +232,7 @@ async function boot() {
           const rec = await catalogDB.getModelRecord(prod.id);
           if (mySeq !== loadSeq) return;
           if (rec?.buffer) {
-            loaded = await loadUploaded3DBuffer(rec.buffer, rec.fileName, mount, rooms.mats.metal);
+            loaded = await loadUploaded3DBuffer(rec.buffer, rec.fileName, mount, rooms.mats.metal, { envMap: fixtureEnv });
             if (mySeq !== loadSeq) return;
             parsedModelCache.set(cacheKey, loaded);
           }
@@ -683,7 +689,7 @@ async function boot() {
         // Validate 3D file parses cleanly BEFORE saving permanently to IndexedDB!
         const buf = await file.arrayBuffer();
         const mount = prod.mount || CATEGORY_MAP[prod.category]?.mount || 'ceiling';
-        const parsed = await loadUploaded3DBuffer(buf, file.name, mount, rooms.mats.metal);
+        const parsed = await loadUploaded3DBuffer(buf, file.name, mount, rooms.mats.metal, { envMap: fixtureEnv });
         const rec = await catalogDB.saveModelFile(productId, file);
         parsedModelCache.set(`${productId}:${rec.uploadedAt}:${mount}`, parsed);
 
@@ -722,7 +728,7 @@ async function boot() {
         };
         if (modelFile) {
           const buf = await modelFile.arrayBuffer();
-          const parsed = await loadUploaded3DBuffer(buf, modelFile.name, prod.mount, rooms.mats.metal);
+          const parsed = await loadUploaded3DBuffer(buf, modelFile.name, prod.mount, rooms.mats.metal, { envMap: fixtureEnv });
           const rec = await catalogDB.saveModelFile(id, modelFile, prod);
           parsedModelCache.set(`${id}:${rec.uploadedAt}:${prod.mount}`, parsed);
           await publishUpload(id);

@@ -20,13 +20,13 @@ export const SUPPORTED_EXTENSIONS = ['.glb', '.gltf', '.obj', '.fbx', '.stl'];
 // Loads a user-uploaded 3D file (.glb, .gltf, .obj, .fbx, .stl) into a normalized Three.js fixture group
 // Auto-centers & scales to realistic luxury lighting dimensions, adds a slim brass downrod for ceiling lamps
 // so short uploaded pendants hang visibly in the hero view, and embeds an adjustable warm PointLight!
-export async function loadUploaded3DFile(file, mount = 'ceiling', metalMat = null) {
+export async function loadUploaded3DFile(file, mount = 'ceiling', metalMat = null, options = {}) {
   const name = file.name || 'model.glb';
   const buffer = await file.arrayBuffer();
-  return loadUploaded3DBuffer(buffer, name, mount, metalMat);
+  return loadUploaded3DBuffer(buffer, name, mount, metalMat, options);
 }
 
-export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = 'ceiling', metalMat = null) {
+export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = 'ceiling', metalMat = null, { envMap = null } = {}) {
   const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
 
   let loaded;
@@ -56,7 +56,9 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
     roughness: 0.24,
   });
 
-  // Ensure crisp PBR shading & shadows (upgrade flat untextured default OBJ Phong white to luxury champagne metal)
+  // Ensure crisp PBR shading, faithful metallic reflections & shadows
+  const processedMats = new Set();
+  const pbrEnvTargets = [];
   loaded.traverse((child) => {
     if (child.isMesh) {
       if (!child.material) {
@@ -69,6 +71,32 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
         child.material.color?.getHex() === 0xffffff
       ) {
         child.material = fallbackMat.clone();
+      }
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const mat of mats) {
+        if (!mat || processedMats.has(mat)) continue;
+        processedMats.add(mat);
+        if (mat.isMeshStandardMaterial) {
+          // Exact-zero roughness on pure metals turns area-light reflections into harsh white/black bands.
+          if (
+            !mat.roughnessMap &&
+            !mat.transparent &&
+            !(mat.transmission > 0) &&
+            (mat.metalness ?? 0) >= 0.7 &&
+            mat.roughness < 0.06
+          ) {
+            mat.roughness = 0.06;
+          }
+          if (envMap && !mat.envMap) {
+            const metalWeight = mat.metalnessMap
+              ? Math.max(0.7, mat.metalness ?? 1)
+              : THREE.MathUtils.clamp(mat.metalness ?? 0, 0, 1);
+            const baseIntensity = THREE.MathUtils.lerp(0.50, 1.02, metalWeight);
+            mat.envMap = envMap;
+            mat.envMapIntensity = baseIntensity;
+            pbrEnvTargets.push({ mat, baseIntensity });
+          }
+        }
       }
       child.castShadow = true;
       child.receiveShadow = true;
@@ -124,6 +152,10 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
     const c = new THREE.Color(hex);
     mainLight.color.copy(c);
     mainLight.intensity = on ? intensity * br : 0;
+    const envScale = on ? 0.86 + 0.16 * br : 0.72;
+    for (const entry of pbrEnvTargets) {
+      entry.mat.envMapIntensity = entry.baseIntensity * envScale;
+    }
   };
 
   return { group: wrapper, setLamp, name, size: scaledSize };

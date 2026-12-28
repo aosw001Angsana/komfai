@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createStudioEnvironment } from './studioEnv.js';
 
 // A single transparent contact sheet contains 24 azimuths at three elevations.
 // The viewer never receives vertices, materials, source textures or file names.
@@ -29,38 +29,48 @@ export async function renderTurntable(fixture, mount) {
   const center = new THREE.Box3().setFromObject(copy).getCenter(new THREE.Vector3());
   copy.position.sub(center);
   const flat = Math.min(size.x, size.y, size.z) < side * 0.001;
-  const doubleSided = material => {
+  const clonedMaterials = [];
+  const prepareMaterial = material => {
+    if (!material) return material;
     const clone = material.clone();
-    clone.side = THREE.DoubleSide;
+    // Detach any envMap created by the main showroom renderer so this offscreen
+    // renderer uses its own context's studio PMREM without cross-context errors.
+    if (clone.envMap) clone.envMap = null;
+    if ('envMapIntensity' in clone) clone.envMapIntensity = 1;
+    if (flat) clone.side = THREE.DoubleSide;
+    clonedMaterials.push(clone);
     return clone;
   };
   copy.traverse(obj => {
     if (obj.isLight) obj.visible = false;
-    if (flat && obj.isMesh) {
-      obj.material = Array.isArray(obj.material) ? obj.material.map(doubleSided) : doubleSided(obj.material);
+    if (obj.isMesh && obj.material) {
+      obj.material = Array.isArray(obj.material)
+        ? obj.material.map(prepareMaterial)
+        : prepareMaterial(obj.material);
     }
   });
-  const key = new THREE.DirectionalLight(0xfff0da, 2.35);
+  const key = new THREE.DirectionalLight(0xfff4e2, 1.45);
   key.position.set(3, 5, 4);
-  const rim = new THREE.DirectionalLight(0xfff9f2, 2.1);
+  const rim = new THREE.DirectionalLight(0xfff9f2, 1.2);
   rim.position.set(-4, 1, -3);
-  stage.add(copy, key, rim, new THREE.HemisphereLight(0xfff7ea, 0xbaa994, 1.6));
+  stage.add(copy, key, rim, new THREE.HemisphereLight(0xfff9f0, 0xc7baa8, 0.85));
   const half = side / 2;
   const camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.01, 20);
   const renderer = new THREE.WebGPURenderer({
     canvas: canvas(TILE, TILE), forceWebGL: true, alpha: true, antialias: true,
   });
-  let pmrem, env, room;
+  let pmrem, env, studio;
   try {
     await renderer.init();
     renderer.setSize(TILE, TILE, false);
     renderer.setClearColor(0, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.88;
     pmrem = new THREE.PMREMGenerator(renderer);
-    room = new RoomEnvironment();
-    env = pmrem.fromScene(room);
+    studio = createStudioEnvironment();
+    env = pmrem.fromScene(studio, 0.06);
     stage.environment = env.texture;
-    stage.environmentIntensity = 0.7;
+    stage.environmentIntensity = 0.95;
     const angles = elevations(mount);
     for (let i = 0; i < COLS * ROWS; i++) {
       const azimuth = TAU * (i % STEPS) / STEPS;
@@ -87,8 +97,9 @@ export async function renderTurntable(fixture, mount) {
     const [atlas, cover] = await Promise.all([encodeImage(sheet), encodeImage(thumb)]);
     return { atlas, cover, size: size.toArray() };
   } finally {
+    for (const mat of clonedMaterials) mat.dispose();
     env?.dispose();
-    room?.dispose();
+    studio?.dispose();
     pmrem?.dispose();
     renderer.dispose();
     sheet.width = 0;
