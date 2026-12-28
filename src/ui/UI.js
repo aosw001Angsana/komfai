@@ -1,7 +1,7 @@
-import { Studio } from './studio.js';
+import { setRoomPreset } from '../state.js';
 import { showLogin, backupPassword } from './adminLogin.js';
 import { openPublication, productLink } from './publication.js';
-import { TILE_SWATCHES, METALS, LAMP_PRESETS } from '../scene/palette.js';
+import { TILE_SWATCHES, METALS, LAMP_PRESETS, ROOM_PRESETS } from '../scene/palette.js';
 import { LUXE_CATEGORIES } from '../data/catalog.js';
 import { SUPPORTED_EXTENSIONS } from '../scene/uploader.js';
 import { TIME_PRESETS } from '../scene/sky.js';
@@ -56,8 +56,9 @@ export class UI {
     this.storeSearch = '';
     this.storeOnlyUploaded = false;
 
+    this.clearRoomHistory();
+
     // Admin Back-Office state
-    this.studio = new Studio(this);
     this.adminOpen = false;
     this.adminBusy = false;
     this.adminMessage = '';
@@ -235,7 +236,6 @@ export class UI {
     if (this.adminOpen) this._renderAdmin();
     this._syncAllLampsButton();
     this._syncTimePresetHighlight();
-    this.studio.mount(this.root.querySelector('.left-panel'));
     this._bind();
   }
 
@@ -260,7 +260,6 @@ export class UI {
     const shell = this.root.querySelector('#admin-shell');
     if (this.adminBusy || shell.querySelector('#admin-login[inert]')) return;
     if (!open) {
-      this.studio.resume = false;
       shell.replaceChildren();
       if (!preview && this.act.getCatalogDB().unlocked) {
         document.querySelectorAll('.publish-dialog').forEach(d => d.close());
@@ -268,9 +267,6 @@ export class UI {
         this.adminMessage = this.adminSearch = '';
         this.adminAddOpen = false;
         this.act.onLock();
-        this.studio.input.value = '';
-        this.studio.compact = false;
-        this.studio.stop();
       }
       this.root.querySelector('#btn-lock').hidden = !this.act.getCatalogDB().unlocked;
       if (location.hash === '#admin' || location.search.includes('admin=')) {
@@ -432,6 +428,26 @@ export class UI {
           </div>
         </div>
 
+        <div class="sec">
+          <span class="sec-label">${t('room_presets')}</span>
+          <div class="preset-row">
+            ${Object.entries(ROOM_PRESETS).map(([id, preset]) => `
+              <button class="room-card" data-preset="${id}">
+                <span class="preset-colors" aria-hidden="true">${[preset.wall, preset.sofa, preset.chair, preset.accent].map(hex =>
+                  `<i style="background:${hex}"></i>`).join('')}</span>
+                ${t('preset_' + id)}
+              </button>`).join('')}
+          </div>
+          ${s.room === 'living' ? `<div class="preset-row" role="group" aria-label="${t('seating_layout')}">
+            ${['conversation', 'open', 'lounge'].map(id =>
+              `<button class="chip ${s.decor.layout === id ? 'active' : ''}" data-seating="${id}">${t('seating_' + id)}</button>`).join('')}
+          </div>` : ''}
+          ${this.roomPast.length || this.roomFuture.length ? `<div class="room-cards">
+            <button class="chip" data-room-history="undo" ${this.roomPast.length ? '' : 'disabled'}>${t('undo')}</button>
+            <button class="chip" data-room-history="redo" ${this.roomFuture.length ? '' : 'disabled'}>${t('redo')}</button>
+          </div>` : ''}
+        </div>
+
         <label class="sec-row" style="cursor:pointer;padding:4px 2px">
           <span class="sec-label">${t('show_furniture')}</span>
           <input id="chk-furniture" type="checkbox" ${s.showFurniture ? 'checked' : ''}>
@@ -531,11 +547,7 @@ export class UI {
     if (!db.unlocked) {
       showLogin(shell, db, () => {
         this.resetLockTimer();
-        this.studio.sync();
-        if (this.studio.resume) {
-          this.openAdmin(false, null, true);
-          this.studio.toggle(true);
-        } else this.refreshAll();
+        this.refreshAll();
       });
       return;
     }
@@ -669,6 +681,8 @@ export class UI {
         this.act.onMaterialChange();
       } else if (btn.dataset.roomCard) {
         this.selectRoom(btn.dataset.roomCard);
+      } else if (btn.dataset.preset || btn.dataset.seating || btn.dataset.roomHistory) {
+        this._changeRoomSettings(btn.dataset);
       } else if (btn.dataset.wallSwatch) {
         this.state.materials.plaster = btn.dataset.wallSwatch;
         this._renderPanelBody();
@@ -971,9 +985,32 @@ export class UI {
     });
   }
 
-  syncDesign() {
-    this.root.querySelectorAll('[data-room]').forEach(b => b.classList.toggle('active', b.dataset.room === this.state.room));
-    this.root.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === this.state.view));
+  clearRoomHistory() {
+    this.roomPast = [];
+    this.roomFuture = [];
+  }
+
+  _changeRoomSettings({ preset, seating, roomHistory }) {
+    const s = this.state;
+    const { materials, lamps, floorStyle, time, clouds, playing, decor, showFurniture } = s;
+    const current = structuredClone({ materials, lamps, floorStyle, time, clouds, playing, decor, showFurniture });
+    if (roomHistory) {
+      const undo = roomHistory === 'undo';
+      const source = undo ? this.roomPast : this.roomFuture;
+      if (!source.length) return;
+      (undo ? this.roomFuture : this.roomPast).push(current);
+      Object.assign(s, source.pop());
+    } else {
+      this.roomPast.push(current);
+      if (this.roomPast.length > 20) this.roomPast.shift();
+      this.roomFuture = [];
+      if (preset) setRoomPreset(s, preset);
+      else {
+        s.showFurniture = s.decor.seating = true;
+        s.decor.layout = seating;
+      }
+    }
+    this.act.onRoomSettings();
     this._syncPlayBtn();
     this.syncTimeSliders();
     this.syncAllLamps();
@@ -984,7 +1021,6 @@ export class UI {
     this.state.room = roomId;
     this.root.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('active', b.dataset.room === roomId));
     this.act.onRoomChange(roomId);
-    this.studio.sync();
     this._renderPanelBody();
   }
 

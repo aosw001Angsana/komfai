@@ -1,4 +1,3 @@
-import { requestDesign } from '../design/dispatch.js';
 import { publishCatalog, readManifest, encodeBytes } from './publication.js';
 import { createDefaultProducts } from '../data/catalog.js';
 
@@ -97,13 +96,6 @@ export class CatalogDB {
       .then(readManifest).catch(() => null);
     if (published && published.revision >= this.manifest.revision) this.manifest = published;
     return this.rebuild();
-  }
-
-  async design(request, settings, signal) {
-    const session = this.#requireSession();
-    const plan = await requestDesign(session.token, request, settings, signal);
-    if (session !== this.#session) throw new Error('admin_locked');
-    return plan;
   }
 
   async adminInfo() {

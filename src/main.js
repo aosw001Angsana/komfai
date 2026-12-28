@@ -1,7 +1,6 @@
 import '@fontsource/ibm-plex-sans-thai/400.css';
 import '@fontsource/ibm-plex-sans-thai/500.css';
 import './ui/styles.css';
-import './ui/studio.css';
 
 import * as THREE from 'three/webgpu';
 import { pass, mrt, output, diffuseColor, normalView, velocity, vec4 } from 'three/tsl';
@@ -21,7 +20,6 @@ import { CATEGORY_MAP } from './data/catalog.js';
 import { SkySystem } from './scene/sky.js';
 import { Controller } from './controls/Controller.js';
 import { defaultState, loadState, saveState, clearSavedState, LayoutHistory } from './state.js';
-import { applyDesign } from './design/room.js';
 import { UI } from './ui/UI.js';
 import { setLang, t } from './ui/i18n.js';
 
@@ -538,24 +536,14 @@ async function boot() {
       const floorClearanceCm = Number.isFinite(bottom) ? Math.max(0, Math.round(bottom * 100)) : 0;
       return { baseSpanCm: activeBaseDims.spanCm, spanCm, hCm, heightOffsetCm, floorClearanceCm };
     },
-    onDesign: async ({ plan, saved }) => {
-      const room = state.room;
-      if (saved) Object.assign(state, saved);
-      else applyDesign(state, plan);
+    onRoomSettings: () => {
       timeAnim = null;
       rooms.setShowFurniture(state.showFurniture);
       rooms.setDecor(state.decor);
       rooms.applyMaterials(state.materials, state.floorStyle);
-      if (state.room !== room) {
-        rooms.setRoom(state.room);
-        await loadProductIntoScene(state.productId);
-        state.view = 'room';
-        controller.goView('room');
-      }
       applySky();
       applyAllLamps();
       refreshShadows();
-      ui.syncDesign();
       saveState(state);
     },
     onRoomChange: async (roomId) => {
@@ -737,9 +725,7 @@ async function boot() {
       saveState(state);
     },
     onResetAll: async () => {
-      ui.studio.stop();
-      ui.studio.past = [];
-      ui.studio.future = [];
+      ui.clearRoomHistory();
       clearSavedState();
       const fresh = defaultState();
       Object.assign(state, fresh);
@@ -777,14 +763,7 @@ async function boot() {
   }
 
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#admin') {
-      ui.openAdmin(true);
-    } else if (['#design', '#gpt'].includes(location.hash)) {
-      if (ui.adminOpen) ui.openAdmin(false, null, true);
-      ui.studio.stop();
-      ui.studio.ai = location.hash === '#gpt';
-      ui.studio.toggle(true);
-    }
+    if (location.hash === '#admin') ui.openAdmin(true);
   });
 
   setProgress(1.0);

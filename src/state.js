@@ -1,4 +1,4 @@
-import { DEFAULT_MATERIALS } from './scene/palette.js';
+import { DEFAULT_MATERIALS, ROOM_PRESETS, METALS } from './scene/palette.js';
 
 const STORAGE_KEY = 'luxedelier-3d-showroom-v8';
 
@@ -47,6 +47,25 @@ export function defaultState() {
       cove: { on: true, color: '#ffd08a', brightness: 1.0 },
     },
   };
+}
+
+export function setRoomPreset(state, name) {
+  if (!Object.hasOwn(ROOM_PRESETS, name)) return;
+  const p = ROOM_PRESETS[name];
+  const metal = METALS[p.metal];
+  Object.assign(state.materials, {
+    plaster: p.wall, ceiling: p.ceiling, floor: p.floorColor, sofa: p.sofa,
+    chair: p.chair, curtain: p.curtain, accent: p.accent, metalPreset: p.metal,
+    metal: metal.color, metalRough: metal.roughness, metalness: metal.metalness,
+  });
+  state.floorStyle = p.floor;
+  state.time = p.time;
+  state.clouds = p.clouds;
+  state.playing = false;
+  state.showFurniture = true;
+  state.decor = { seating: true, plants: true, rug: true, sideLamps: true, layout: p.layout };
+  state.lamps.main = { on: true, color: p.light, brightness: p.brightness };
+  state.lamps.cove = { on: true, color: p.light, brightness: p.coveBrightness };
 }
 
 export function loadState() {

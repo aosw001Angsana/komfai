@@ -61,3 +61,21 @@ export const THING_GROUPS = [
     slots: [{ key: 'door', label: 'm_door', presets: ['#eee9df', '#d7cebe', '#8d6542', '#3f5448', '#2f3a47', '#2b2a29'] }],
   },
 ];
+
+export const ROOM_PRESETS = {
+  ivory: {
+    floor: 'marble', floorColor: '#efe8dc', wall: '#e1d4c2', ceiling: '#f0ebe1', sofa: '#e6d4b6', chair: '#61796d',
+    accent: '#a65337', curtain: '#d4bd9c', metal: 'brass', time: 16.75, clouds: 0.22,
+    light: '#ffd39e', brightness: 1, coveBrightness: 1, layout: 'conversation',
+  },
+  grove: {
+    floor: 'oak', floorColor: '#c89e77', wall: '#ede6d6', ceiling: '#fffaf0', sofa: '#52695a', chair: '#e6dac0',
+    accent: '#d09b60', curtain: '#bcbd9e', metal: 'copper', time: 9.5, clouds: 0.16,
+    light: '#ffe9cb', brightness: 0.72, coveBrightness: 0.52, layout: 'open',
+  },
+  dusk: {
+    floor: 'terrazzo', floorColor: '#71665b', wall: '#35444a', ceiling: '#c9b69c', sofa: '#9b5035', chair: '#ccb591',
+    accent: '#465f64', curtain: '#6b7169', metal: 'brass', time: 18.55, clouds: 0.12,
+    light: '#ffba72', brightness: 1.48, coveBrightness: 1.18, layout: 'lounge',
+  },
+};
