@@ -1,7 +1,7 @@
 import { publishCatalog, readManifest, encodeBytes } from './publication.js';
 import { createDefaultProducts } from '../data/catalog.js';
 
-import { deriveKey, seal, sealJSON, unseal, readJSON, unlockVault } from './vault.js';
+import { deriveKey, seal, sealJSON, unseal, readJSON, unlockVault, savePublishToken, verifyOwner } from './vault.js';
 
 const STORE_ADMIN = 'admin';
 const DB_NAME = 'luxedelier_showroom_db_v1';
@@ -83,6 +83,8 @@ export class CatalogDB {
   #session = null;
 
   get unlocked() { return Boolean(this.#session); }
+  get hasPublishToken() { return Boolean(this.#session?.token); }
+  get rememberPublishToken() { return Boolean(this.#session?.config?.remember); }
 
   #requireSession() {
     if (!this.#session) throw new Error('admin_locked');
@@ -205,8 +207,24 @@ export class CatalogDB {
     return changes;
   }
 
-  async publish(ids, makePreview) {
+  async setPublishToken(token, remember = false) {
     const session = this.#requireSession();
+    const updated = await savePublishToken(session.key, session.config, { token, remember });
+    const tx = this.db.transaction(STORE_ADMIN, 'readwrite');
+    tx.objectStore(STORE_ADMIN).put(updated.config, 'vault');
+    await txPromise(tx);
+    session.token = updated.token;
+    session.config = updated.config;
+  }
+
+  async publish(ids, makePreview, { token, remember } = {}) {
+    const session = this.#requireSession();
+    if (token) {
+      await this.setPublishToken(token, Boolean(remember));
+    } else {
+      if (!session.token) throw new Error('publish_auth');
+      await verifyOwner(session.token);
+    }
     const changes = this.changes().filter(c => ids.has(c.id));
     const next = await publishCatalog(session.token, this.manifest, changes, makePreview);
     this.manifest = next;
