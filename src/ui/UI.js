@@ -1,6 +1,7 @@
 import { setRoomPreset, viewZoom, ZOOM } from '../state.js';
 import { showLogin, backupPassword } from './adminLogin.js';
 import { openPublication, productLink } from './publication.js';
+import { openDriveBackup } from './driveBackup.js';
 import { TILE_SWATCHES, LAMP_PRESETS, ROOM_PRESETS } from '../scene/palette.js';
 import { LUXE_CATEGORIES } from '../data/catalog.js';
 import { SUPPORTED_EXTENSIONS } from '../scene/uploader.js';
@@ -17,6 +18,7 @@ const ICON = {
   play: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>`,
   pause: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
   up: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+  cloud: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H7a4 4 0 0 1-.8-7.9A5.5 5.5 0 0 1 17 9.5a4.5 4.5 0 0 1 .5 9.5Z"/></svg>`,
 };
 
 function fmtSize(bytes) {
@@ -556,6 +558,8 @@ export class UI {
     const totalUp = db.countUploaded();
     const pending = db.changes().length;
 
+    const drive = this.act.getDriveSession?.();
+    const driveOn = Boolean(drive?.connected);
     const addCategory = this.adminCat === 'all' ? 'modern' : this.adminCat;
     const addMount = LUXE_CATEGORIES.find(c => c.id === addCategory)?.mount;
     shell.innerHTML = `
@@ -566,6 +570,7 @@ export class UI {
         </div>
         <div class="admin-head-actions">
           <button class="btn-primary" id="adm-publish">${ICON.up} ${t('publish_btn')} (${pending})</button>
+          <button class="btn-ghost ${driveOn ? 'connected' : ''}" id="adm-drive">${ICON.cloud} ${t(driveOn ? 'drive_btn_on' : 'drive_btn')}</button>
           <button class="btn-ghost" id="adm-export">${t('admin_export')}</button>
           <label class="btn-ghost">${t('admin_import')}<input id="adm-import" type="file" accept=".json"></label>
           <button class="btn-ghost" id="adm-close">${t('admin_back')}</button>
@@ -759,6 +764,21 @@ export class UI {
         openPublication(this.act.getCatalogDB(), this.act.onPublish, () => {
           this.setAdminStatus(t('publish_done'));
           this.refreshAll();
+        });
+      } else if (btn.id === 'adm-drive') {
+        const drive = this.act.getDriveSession?.();
+        if (!drive) return;
+        openDriveBackup(drive, {
+          onBackup: this.act.onDriveBackup,
+          onRestore: this.act.onDriveRestore,
+          onStateChange: () => {
+            this.resetLockTimer?.();
+            const driveBtn = modal.querySelector('#adm-drive');
+            if (driveBtn) {
+              driveBtn.classList.toggle('connected', drive.connected);
+              driveBtn.innerHTML = `${ICON.cloud} ${t(drive.connected ? 'drive_btn_on' : 'drive_btn')}`;
+            }
+          },
         });
       } else if (btn.id === 'adm-export') {
         this.act.onAdminExport();

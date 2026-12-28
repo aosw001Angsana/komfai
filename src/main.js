@@ -16,6 +16,7 @@ import { createCategoryFixture } from './scene/fixtures.js';
 import { loadUploaded3DBuffer } from './scene/uploader.js';
 import { renderTurntable, loadTurntable } from './scene/preview.js';
 import { CatalogDB } from './storage/catalogDB.js';
+import { DriveSession } from './storage/driveBackup.js';
 import { CATEGORY_MAP } from './data/catalog.js';
 import { SkySystem } from './scene/sky.js';
 import { Controller } from './controls/Controller.js';
@@ -534,14 +535,41 @@ async function boot() {
     return renderTurntable(fixture, mount);
   }
 
+  const driveSession = new DriveSession();
+
+  async function importBackupText(text) {
+    const res = await catalogDB.importBundleJSON(text).catch(async err => {
+      if (err.message !== 'backup_password') throw err;
+      const password = await ui.backupPassword();
+      return catalogDB.importBundleJSON(text, password);
+    });
+    parsedModelCache.clear();
+    if (await loadProductIntoScene(state.productId)) refitFixture();
+    ui?.refreshAll();
+    return res;
+  }
+
   async function publishUpload(id) {
     ui.setAdminStatus(t('preview_rendering'), true);
+    let published = false;
     try {
       await catalogDB.publish(new Set([id]), publicPreview);
-      ui.setAdminStatus(t('publish_done'));
+      published = true;
     } catch (error) {
       const message = /^(preview_|publish_)/.test(error.message) ? t(error.message) : t('publish_failed');
       ui.setAdminStatus(t('preview_saved') + ' ' + message, false, true);
+    }
+    if (published) {
+      if (driveSession.connected && driveSession.autoSync) {
+        try {
+          await driveSession.backupCatalog(catalogDB);
+          ui.setAdminStatus(t('drive_autosync_ok'));
+        } catch {
+          ui.setAdminStatus(t('drive_autosync_warn'), false, true);
+        }
+      } else {
+        ui.setAdminStatus(t('publish_done'));
+      }
     }
     ui.refreshAll();
   }
@@ -549,8 +577,21 @@ async function boot() {
   // Build Storefront + Admin Back-Office UI
   ui = new UI(document.getElementById('ui'), state, {
     getCatalogDB: () => catalogDB,
+    getDriveSession: () => driveSession,
+    onDriveBackup: async () => {
+      const saved = await driveSession.backupCatalog(catalogDB);
+      ui.setAdminStatus(`${t('drive_backup_ok')} (${saved.name})`);
+      return saved;
+    },
+    onDriveRestore: async (fileId) => {
+      const text = await driveSession.downloadBackup(fileId);
+      const res = await importBackupText(text);
+      ui.setAdminStatus(t('import_ok') + ' · ' + res.modelsCount + ' 3D');
+      return res;
+    },
     onPublish: ids => catalogDB.publish(ids, publicPreview),
     onLock: () => {
+      driveSession.disconnect();
       catalogDB.lock();
       parsedModelCache.clear();
       fixtureHolder.clear();
@@ -705,14 +746,7 @@ async function boot() {
     onAdminImport: async (file) => {
       try {
         const text = await file.text();
-        const res = await catalogDB.importBundleJSON(text).catch(async err => {
-          if (err.message !== 'backup_password') throw err;
-          const password = await ui.backupPassword();
-          return catalogDB.importBundleJSON(text, password);
-        });
-        parsedModelCache.clear();
-        if (await loadProductIntoScene(state.productId)) refitFixture();
-        ui?.refreshAll();
+        const res = await importBackupText(text);
         ui.setAdminStatus(t('import_ok') + ' · ' + res.modelsCount + ' 3D');
       } catch (err) {
         ui.setAdminStatus(t('upload_err') + t(err.message === 'admin_bad_password' ? err.message : 'publish_invalid'), false, true);
