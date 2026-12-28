@@ -15,9 +15,26 @@ Interactive real-time **WebGPU** 3D lighting & chandelier showroom with a built-
   - The owner signs in with a local password and a GitHub fine-grained token. Each new model upload automatically publishes rendered views to GitHub Pages. Encrypted originals stay in the browser.
 - **2 Fully Furnished Luxury Mansion Rooms + Lush European Villa Garden Views**:
   - **Room 1 (`โถงบันไดดับเบิ้ลสเปซ`)**: Sweeping curved wrought-iron grand staircase, mezzanine balcony, recessed circular dome & golden cove LEDs, bronze alcove altar console, potted parlor palm, classical mural, openwork gilded arch screen, and sunlit arched garden window
-  - **Room 2 (`ห้องรับแขกโถงสูง`)**: 2-tier golden stepped coffered ceiling, curved olive-green velvet center sofa with plush cushions, sculpted French silver-grey velvet armchairs, mirrored floral coffee table, 4 gold bar stools along a dark fluted bar counter, Corinthian columns & twin backlit arched niches, and tall curtained windows opening onto a sunlit European garden with cypress/olive trees & rolling hills
+  - **Room 2 (`ห้องรับแขกโถงสูง`)**: 2-tier golden stepped coffered ceiling, cream velvet center sofa, a pair of pleated lamps on turned walnut tables, sculpted sage armchairs with three seating layouts, mirrored floral coffee table, 4 gold bar stools along a dark fluted bar counter, Corinthian columns & twin backlit arched niches, and tall curtained windows opening onto a sunlit European garden with cypress/olive trees & rolling hills
 - **Smooth Real-Time WebGPU Engine**:
   - Hardware-MSAA WebGPU renderer, 24-hour GPU TSL sky & lighting, Thai/English `WASD` + arrow walking controls, drag-to-move fixture placement, and optional WebGPU SSGI.
+
+## สตูดิโอออกแบบห้อง 3D
+
+เปิด [ออกแบบห้อง](https://aosw001angsana.github.io/komfai/#design) เลือก **งาช้าง** **สวนยามเช้า** หรือ **ยามค่ำ** แล้วเลือกผังที่นั่งหรือพิมพ์คำสั่ง ปุ่ม **ดูห้อง** จะย่อแผงควบคุมให้เห็นห้องเต็มขึ้น การทดลองออกแบบบันทึกในเบราว์เซอร์นี้เท่านั้น ย้อนกลับได้สูงสุด 20 ครั้งในแท็บเดิม
+
+- **ปรับทันที** ใช้กฎในเครื่อง รองรับคำสั่งไทยและอังกฤษ เช่น “ห้องรับแขก โซฟาสีครีม พื้นหินอ่อน แสงอุ่น 18:30” หรือ “โถงบันได ซ่อนพรม ตอนเช้า”
+- **ใช้ GPT ผ่านแชต** พิมพ์คำสั่งในแท็บ **ใช้ GPT** เลือก **คัดลอกโจทย์ไปใช้ใน ChatGPT** แล้ววางในแชต นำคำตอบ JSON มาวางแทนข้อความเดิมในโหมด **ปรับทันที** แล้วกด **ปรับห้อง** วิธีนี้ไม่ต้องใช้กุญแจ API
+- **ส่งให้ GPT จากเว็บโดยตรง** สำหรับเจ้าของคลังเท่านั้น สร้าง [OpenAI API key](https://platform.openai.com/api-keys) ในโครงการที่เปิดใช้งานการเรียก API แล้วเพิ่ม [GitHub Actions secret](https://github.com/aosw001Angsana/komfai/settings/secrets/actions/new) ชื่อ `OPENAI_API_KEY` ในคลังนี้ กุญแจนี้ต่างจากโทเคนที่ใช้เข้าหลังบ้าน ห้ามใส่กุญแจในแชต ซอร์สโค้ด หรือช่องออกแบบ การใช้ API มีค่าใช้จ่ายแยกจาก ChatGPT
+- เปิด [ใช้ GPT](https://aosw001angsana.github.io/komfai/#gpt) ลงชื่อเข้าใช้หลังบ้าน พิมพ์คำสั่งแล้วกด **ส่งให้ GPT** เปิดแท็บไว้ระหว่างรอ GitHub Actions การกดหยุดรอไม่ได้ยกเลิกงานที่ส่งไปแล้ว ถ้ายังไม่ได้ตั้งค่ากุญแจหรือถึงขีดจำกัด ให้ใช้โหมดปรับทันทีได้
+
+ระบบส่งเฉพาะข้อความและค่าตกแต่งผ่าน GitHub Actions ไปยัง OpenAI ค่าตกแต่งที่ตอบกลับอ่านได้จากประวัติ Actions ของคลังสาธารณะ อย่าใส่ข้อมูลลับในคำสั่ง เว็บตรวจสี ตัวเลข รูปแบบห้อง และตัวเลือกเฟอร์นิเจอร์ทุกครั้งก่อนนำไปใช้ คำสั่งเปลี่ยนได้เฉพาะองค์ประกอบที่รองรับในฉาก โมเดล 3D และไฟล์สำรองไม่ถูกส่งไปให้ GPT
+
+## Design integration
+
+The owner session sends a `komfai-design` repository dispatch with a random request ID, the prompt and an allowlisted settings object. The workflow checks the sender ID and main branch. Its read-only job uses the repository secret to call the OpenAI Responses API with `gpt-5-mini` and storage disabled. The public result job name contains compact, validated settings or a short status. The viewer matches the request ID and owner before applying any changes. The browser can use public Actions metadata when its token has only Contents access. Use a fine-grained token with additional Actions read access if anonymous API requests are rate limited.
+
+The model cannot run code, load URLs, change the selected product or publish a catalog. A `check: true` client payload tests secret availability without making a billable request. Keep review controls on workflow and script changes, as anyone who can change code running with a repository secret could potentially access it.
 
 ## การใช้งานหลังบ้านและการเผยแพร่
 

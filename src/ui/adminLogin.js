@@ -63,6 +63,7 @@ export async function showLogin(shell, db, onLogin) {
     error.textContent = t('admin_checking');
     try {
       await db.login(credentials);
+      form.inert = false;
       if (form.isConnected) onLogin();
       else db.lock();
     } catch (err) {

@@ -10,10 +10,11 @@ export function defaultState() {
     category: 'modern_luxury', // LUXE_CATEGORIES id
     productId: 'modern_luxury_pendant-c-6128g',
     showFurniture: true,
+    decor: { seating: true, plants: true, sideLamps: true, rug: true, layout: 'conversation' },
     mode: 'look', // 'look' | 'move'
     quality: 'auto',
     denoise: false, // Optional SSGI (off by default for locked 60 FPS)
-    showStats: true,
+    showStats: false,
     compass: 153,
     exposure: -0.15,
     eyeLevel: 1.70,
@@ -32,7 +33,11 @@ export function defaultState() {
     },
     materials: {
       ...DEFAULT_MATERIALS,
-      plaster: '#dfd6c7',
+      plaster: '#e1d4c2',
+      sofa: '#e6d4b6',
+      chair: '#61796d',
+      accent: '#a65337',
+      curtain: '#d4bd9c',
       ceiling: '#f0ebe1',
       frame: '#f6f3ec',
       floor: '#eeeae2',
@@ -53,6 +58,7 @@ export function loadState() {
     return {
       ...base,
       ...saved,
+      decor: { ...base.decor, ...(saved.decor || {}) },
       fixture: { ...base.fixture, ...(saved.fixture || {}) },
       materials: { ...base.materials, ...(saved.materials || {}) },
       lamps: Object.fromEntries(

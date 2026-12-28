@@ -783,6 +783,8 @@ export async function createRoomsManager() {
 
   function setCoveLight(on, hex, br) {
     const c = new THREE.Color(hex);
+    mats.silk.emissive.copy(c);
+    mats.silk.emissiveIntensity = on ? 0.52 * br : 0;
     mats.sconceGlow.color.copy(c);
     mats.sconceGlow.opacity = on ? 0.27 * Math.sqrt(br) : 0;
     mats.coveLed.emissive.copy(c);
@@ -804,6 +806,11 @@ export async function createRoomsManager() {
 
   let lastFloorKey = '';
   function applyMaterials(mState, floorStyle) {
+    mats.velvet.color.set(mState.sofa);
+    mats.piping.color.set(mState.sofa).multiplyScalar(0.56);
+    mats.linen.color.set(mState.chair);
+    mats.clay.color.set(mState.accent);
+    mats.curtain.color.set(mState.curtain);
     mats.wall.color.set(mState.plaster);
     mats.ceiling.color.set(mState.ceiling);
     mats.trim.color.set(mState.frame);
@@ -841,6 +848,10 @@ export async function createRoomsManager() {
     setRoom,
     setMount(mount) { salonWallDecor.visible = mount !== 'wall'; },
     setShowFurniture,
+    setDecor(decor) {
+      livingFurniture.userData.styleRoom(decor);
+      stairFurniture.userData.styleRoom(decor);
+    },
     setCoveLight,
     setPortalDaylight,
     setVistaTime: garden.setTimeOfDay,

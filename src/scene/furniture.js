@@ -210,13 +210,73 @@ function addCoffeeTable(group, mats) {
   dish.scale.y = 0.39;
 }
 
+// A matched pair of turned walnut tables and pleated silk reading lamps.
+function addReadingLamp(group, mats, side) {
+  const stand = new THREE.Group();
+  stand.position.set(2.07 * side, 0, -1.35);
+  group.add(stand);
+  addContact(stand, 0, 0, 1.02, 0.93);
+  function turned(profile, mat) {
+    const outline = profile.map(([r, y]) => new THREE.Vector2(r, y));
+    place(stand, new THREE.LatheGeometry(outline, 48), mat, 0, 0, 0);
+  }
+  turned([[0,0],[0.235,0],[0.245,0.025],[0.23,0.05],[0.145,0.08],[0.115,0.17],
+    [0.092,0.38],[0.12,0.49],[0.20,0.56],[0.277,0.59],[0.277,0.61]], mats.walnut);
+  turned([[0.277,0.6],[0.28,0.61],[0.28,0.625],[0.26,0.628]], mats.antiqueBrass);
+  turned([[0.26,0.624],[0.30,0.624],[0.307,0.65],[0.297,0.663],[0,0.663]], mats.stone);
+  turned([[0.13,0.663],[0.133,0.682],[0.115,0.69],[0,0.69]], mats.antiqueBrass);
+  vase(stand, mats.celadon, 0, 0.688, 0, 0.122, 0.305);
+  place(stand, new THREE.CylinderGeometry(0.027,0.03,0.366,24), mats.antiqueBrass, 0, 1.15, 0);
+  const silk = new THREE.CylinderGeometry(0.146, 0.246, 0.286, 144, 1, true);
+  const v = silk.attributes.position;
+  for (let i = 0; i < v.count; i++) {
+    const fold = 1 + Math.sin(Math.atan2(v.getX(i), v.getZ(i)) * 36) * 0.031;
+    v.setXYZ(i, v.getX(i) * fold, v.getY(i), v.getZ(i) * fold);
+  }
+  silk.computeVertexNormals();
+  place(stand, silk, mats.silk, 0, 1.174, 0).castShadow = false;
+  for (const [r, y] of [[0.246,1.031],[0.146,1.317]]) {
+    place(stand, new THREE.TorusGeometry(r, 0.005, 6, 48), mats.antiqueBrass, 0, y, 0).rotation.x = Math.PI / 2;
+  }
+  place(stand, new THREE.SphereGeometry(0.022, 16, 12), mats.antiqueBrass, 0, 1.331, 0);
+  place(stand, new THREE.SphereGeometry(0.056, 16, 12), mats.coveLed, 0, 1.14, 0).castShadow = false;
+  const pool = place(stand, new THREE.PlaneGeometry(0.58, 0.58), mats.sconceGlow, 0, 0.665, 0);
+  pool.rotation.x = -Math.PI / 2;
+  pool.castShadow = false;
+}
+
+function part(parent) {
+  const group = new THREE.Group();
+  parent.add(group);
+  return group;
+}
+
 export function createLivingFurniture(mats) {
   const group = new THREE.Group();
-  addRug(group, mats, 5.0, 3.91, -0.25);
-  addSofa(group, mats);
-  addCoffeeTable(group, mats);
-  addArmchair(group, mats, -1.75, 0.36, 1.1);
-  addArmchair(group, mats, 1.77, 0.52, -1.34);
+  const rug = part(group), seating = part(group), lamps = part(group), plants = part(group);
+  addRug(rug, mats, 5.0, 3.91, -0.25);
+  addSofa(seating, mats);
+  addCoffeeTable(seating, mats);
+  const chairs = [-1, 1].map(side => {
+    addReadingLamp(lamps, mats, side);
+    const pivot = part(seating);
+    addArmchair(pivot, mats, side * 1.75, 0.44, -side * 1.2);
+    return pivot;
+  });
+  group.userData.styleRoom = style => {
+    rug.visible = style.rug;
+    seating.visible = style.seating;
+    lamps.visible = style.sideLamps;
+    plants.visible = style.plants;
+    const [dx, dz, angle] = style.layout === 'open' ? [0.33, 0.39, 0.36]
+      : style.layout === 'lounge' ? [-0.29, 0.61, -0.17] : [0, 0, 0];
+    chairs.forEach((pivot, index) => {
+      const side = index * 2 - 1;
+      const chair = pivot.children[0];
+      pivot.position.set(side * dx, 0, dz + side * 0.085);
+      chair.rotation.y = -side * (1.2 + angle);
+    });
+  };
 
   for (const z of [-0.97, -0.1, 0.77, 1.64]) {
     const stool = new THREE.Group();
@@ -234,16 +294,21 @@ export function createLivingFurniture(mats) {
     block(stool, mats.sage, -0.19, 0.99, 0, 0.1, 0.2, 0.47, 0.049);
   }
   addBouquet(group, 3.52, 1.1, -0.96, 1.2, mats, mats.ink);
-  addPottedPalm(group, 3.06, -2.93, 1.48, mats);
-  addPottedPalm(group, -3.32, 0.98, 1.07, mats);
+  addPottedPalm(plants, 3.06, -2.93, 1.48, mats);
+  addPottedPalm(plants, -3.32, 0.98, 1.07, mats);
   return group;
 }
 
 export function createStaircaseFurniture(mats, backZ) {
   const group = new THREE.Group();
-  addRug(group, mats, 3.45, 2.37, -0.53);
-  addPottedPalm(group, 1.8, -0.06, 0.97, mats);
-  addPottedPalm(group, -2.91, -0.86, 1.28, mats);
+  const plants = part(group), rug = part(group);
+  group.userData.styleRoom = style => {
+    plants.visible = style.plants;
+    rug.visible = style.rug;
+  };
+  addRug(rug, mats, 3.45, 2.37, -0.53);
+  addPottedPalm(plants, 1.8, -0.06, 0.97, mats);
+  addPottedPalm(plants, -2.91, -0.86, 1.28, mats);
 
   const consoleZ = backZ + 2.58;
   addBouquet(group, -2.47, 0.875, consoleZ, 1.34, mats, mats.ceramic);

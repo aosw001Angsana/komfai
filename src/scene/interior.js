@@ -38,6 +38,10 @@ export function createInteriorMaterials(textures) {
     rug: new THREE.MeshStandardMaterial({ map: textures.rug, roughness: 1, bumpMap: weave, bumpScale: 0.001 }),
     velvet: fabric('#496151', createTuftedVelvetBump()),
     linen: fabric('#e4d8bd'),
+    silk: new THREE.MeshStandardMaterial({
+      color: '#f6e4c9', map: weaveColor, roughness: 0.9, side: THREE.DoubleSide,
+      emissive: '#ffcf91', emissiveIntensity: 0.45,
+    }),
     sage: fabric('#8e9b80'),
     clay: fabric('#ad6044'),
     piping: fabric('#84907a'),

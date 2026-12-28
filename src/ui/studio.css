@@ -1,0 +1,119 @@
+/* The studio replaces the catalog in the same rail, so the fixture stays visible. */
+.studio-launch, .studio button {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 243, 213, .05);
+  padding: 6px;
+  transition: background .16s;
+}
+.studio-launch {
+  margin: 9px 9px 4px;
+  display: flex;
+  gap: 8px;
+  padding: 8px 11px;
+  align-items: center;
+  background: linear-gradient(110deg, #58432c, #30261e);
+  border-color: #b791595e;
+  color: #ffe0a9;
+  font-weight: 500;
+}
+.studio-launch span { margin-left: auto; font-size: 11px; letter-spacing: .1em; }
+.studio-launch:hover, .studio button:enabled:hover { background: #795738; color: white; }
+.studio, .left-panel.designing > :not(.studio), .studio [hidden] { display: none; }
+.left-panel.designing { width: 302px; background: rgba(31,26,21,.94); }
+.designing .studio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #655749 transparent;
+  overscroll-behavior: contain;
+}
+.studio > * { flex-shrink: 0; }
+.studio header, .studio strong, .studio footer, .studio-modes, .studio-layout, .studio-looks { display:flex; align-items:center; gap:6px; }
+.studio header { justify-content: space-between; }
+.studio strong { color: #ffdfa7; font-size: 16px; font-weight: 500; }
+.studio #studio-close { border: 0; background: none; color: var(--muted); }
+.studio .studio-looks button { font-size: 12px; flex: 1; padding: 4px 4px 6px; }
+.studio-looks span { display:flex; height:34px; border-radius:6px; overflow:hidden; margin-bottom:6px; }
+.studio-looks i { flex:1; }
+.studio-looks i:first-child { flex:1.6; }
+.studio-layout button, .studio-modes button, .studio footer button { flex:1; font-size:12px; }
+.studio button:disabled { opacity:.45; cursor:default; }
+.studio form { display:grid; gap:8px; }
+.studio .studio-modes { border-radius:10px; background:#120f0d; padding:4px; }
+.studio-modes button { display:flex; align-items:center; justify-content:center; gap:6px; border:0; background:transparent; }
+.studio button[aria-pressed=true] { background:#624a30; color:#ffdaa2; border-color:#cd9f6080; }
+.studio label { margin-top:4px; font-weight:500; }
+.studio textarea {
+  width:100%; resize:vertical; min-height:66px; max-height:140px; padding:10px; font:inherit; color:inherit;
+  background:#14100e; border:1px solid #756353; border-radius:9px; user-select:text; -webkit-user-select:text;
+}
+.studio textarea::placeholder { color:#afa494; }
+.studio textarea:focus-visible, .studio button:focus-visible { outline: 2px solid #eeb576; outline-offset:1px; }
+.studio-examples { display:flex; flex-wrap:wrap; gap:4px; }
+.studio-examples button { font-size:11px; border-radius:14px; padding:3px 8px; color:#f2d8b4; }
+.studio small { color:var(--muted); line-height:1.5; font-size:11.5px; }
+.studio .studio-submit, .studio #studio-login { background: #f0bd73; color: #221609; font-weight:500; padding:9px; }
+.studio-result:empty { display:none; }
+.studio-result, #studio-secret { color:#ffddab; font-size:12px; user-select:text; }
+.studio footer { padding-top:10px; border-top:1px solid var(--border); }
+@media (max-width: 1040px) {
+  .left-panel.designing { width:263px; }
+  .studio-looks span { height:22px; }
+  .designing .studio { gap:9px; padding:10px; }
+}
+@media (max-width: 780px) {
+  .left-panel.designing { left:10px; top:auto; bottom:10px; width:min(362px, calc(100vw - 20px)); max-height: 53dvh; z-index:31; }
+  #ui:has(.designing) .bottom-dock { display:none; }
+  .studio textarea { font-size:16px; height:70px; }
+  .designing .studio header { position:sticky; top:-10px; background:#231d19; padding:4px 0; z-index:1; }
+  .studio header strong { font-size:14px; }
+  .studio form { gap:6px; }
+  .studio-looks span { height:15px; }
+  .studio .studio-looks button { padding-bottom:3px; }
+  .studio-layout button { padding:3px; }
+}
+@media (max-height: 620px) {
+  .left-panel.designing { top:58px; max-height:calc(100dvh - 68px); bottom:auto; z-index:31; }
+}
+@media (max-width: 600px) {
+  .top-center .mode-pill:nth-child(2) { position:fixed; right:10px; top:93px; flex-direction:column; }
+  .top-center [data-mode] { width:30px; height:30px; justify-content:center; }
+  .top-center [data-mode] span { display:none; }
+  .top-center .move-actions { position:fixed; top:179px; right:10px; flex-direction:column; }
+  .top-center .act-btn { font-size:11px; padding:4px 6px; }
+  .top-center .mode-btn { font-size:12px; padding:5px 7px; }
+  .top-right { gap:3px; }
+  .top-right .tool-btn, .top-right .tool-btn.sq-icon { width:32px; height:32px; padding:0 6px; }
+  .top-right #btn-lock { position:fixed; top:49px; right:10px; width:auto; }
+  .stats { display:none; }
+}
+@media (max-width:360px) {
+  .top-center .mode-btn { font-size:11px; padding:4px; }
+  .top-right .tool-btn, .top-right .tool-btn.sq-icon { width:28px; }
+}
+
+.studio #studio-mini { margin-left:auto; padding:3px 9px; color:#f6cc94; }
+.left-panel.compact.designing .studio > :not(header, footer, .studio-result) { display:none; }
+.left-panel.compact .studio { gap:6px; padding:9px 12px; }
+.left-panel.compact .studio footer { border:0; padding:0; }
+.left-panel.compact.designing { height:auto; }
+@media (max-width:780px) {
+  .left-panel.designing { max-height:56dvh; }
+  .left-panel.designing.compact { top:auto; bottom:10px; }
+  .left-panel.compact .studio header { padding:0; background:transparent; }
+}
+@media (max-height:620px) {
+  .left-panel.designing:not(.compact) { max-height:calc(100dvh - 68px); }
+}
+
+#studio-manual { font-size:12px; border-top:1px solid var(--border); padding-top:8px; }
+#studio-manual summary { cursor:pointer; color:#ffdda9; }
+#studio-manual small { display:block; margin:7px 0; }
+#studio-copy { width:100%; }
+.left-panel .cat-grid, .left-panel .prod-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.left-panel :is(.panel-body, .cat-btn, .prod-card, .search-input, .sec, .tabs button) { min-width:0; }
+.left-panel .sec { grid-template-columns:minmax(0,1fr); }

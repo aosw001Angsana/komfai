@@ -1,3 +1,4 @@
+import { Studio } from './studio.js';
 import { showLogin, backupPassword } from './adminLogin.js';
 import { openPublication, productLink } from './publication.js';
 import { TILE_SWATCHES, METALS, LAMP_PRESETS } from '../scene/palette.js';
@@ -56,6 +57,7 @@ export class UI {
     this.storeOnlyUploaded = false;
 
     // Admin Back-Office state
+    this.studio = new Studio(this);
     this.adminOpen = false;
     this.adminBusy = false;
     this.adminMessage = '';
@@ -106,8 +108,8 @@ export class UI {
             <button class="mode-btn ${s.room === 'living' ? 'active' : ''}" data-room="living">${t('rm_living')}</button>
           </div>
           <div class="mode-pill glass">
-            <button class="mode-btn ${s.mode === 'look' ? 'active' : ''}" data-mode="look">${ICON.eye}<span>${t('mode_look')}</span></button>
-            <button class="mode-btn ${s.mode === 'move' ? 'active' : ''}" data-mode="move">${ICON.move}<span>${t('mode_move')}</span></button>
+            <button class="mode-btn ${s.mode === 'look' ? 'active' : ''}" data-mode="look" aria-label="${t('mode_look')}">${ICON.eye}<span>${t('mode_look')}</span></button>
+            <button class="mode-btn ${s.mode === 'move' ? 'active' : ''}" data-mode="move" aria-label="${t('mode_move')}">${ICON.move}<span>${t('mode_move')}</span></button>
           </div>
           <div class="move-actions ${s.mode === 'move' ? 'show' : ''}" id="move-actions">
             <button class="act-btn" id="btn-undo" disabled>${t('undo')}</button>
@@ -233,6 +235,7 @@ export class UI {
     if (this.adminOpen) this._renderAdmin();
     this._syncAllLampsButton();
     this._syncTimePresetHighlight();
+    this.studio.mount(this.root.querySelector('.left-panel'));
     this._bind();
   }
 
@@ -257,6 +260,7 @@ export class UI {
     const shell = this.root.querySelector('#admin-shell');
     if (this.adminBusy || shell.querySelector('#admin-login[inert]')) return;
     if (!open) {
+      this.studio.resume = false;
       shell.replaceChildren();
       if (!preview && this.act.getCatalogDB().unlocked) {
         document.querySelectorAll('.publish-dialog').forEach(d => d.close());
@@ -264,6 +268,9 @@ export class UI {
         this.adminMessage = this.adminSearch = '';
         this.adminAddOpen = false;
         this.act.onLock();
+        this.studio.input.value = '';
+        this.studio.compact = false;
+        this.studio.stop();
       }
       this.root.querySelector('#btn-lock').hidden = !this.act.getCatalogDB().unlocked;
       if (location.hash === '#admin' || location.search.includes('admin=')) {
@@ -524,7 +531,11 @@ export class UI {
     if (!db.unlocked) {
       showLogin(shell, db, () => {
         this.resetLockTimer();
-        this.refreshAll();
+        this.studio.sync();
+        if (this.studio.resume) {
+          this.openAdmin(false, null, true);
+          this.studio.toggle(true);
+        } else this.refreshAll();
       });
       return;
     }
@@ -960,10 +971,20 @@ export class UI {
     });
   }
 
+  syncDesign() {
+    this.root.querySelectorAll('[data-room]').forEach(b => b.classList.toggle('active', b.dataset.room === this.state.room));
+    this.root.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === this.state.view));
+    this._syncPlayBtn();
+    this.syncTimeSliders();
+    this.syncAllLamps();
+    this._renderPanelBody();
+  }
+
   selectRoom(roomId) {
     this.state.room = roomId;
     this.root.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('active', b.dataset.room === roomId));
     this.act.onRoomChange(roomId);
+    this.studio.sync();
     this._renderPanelBody();
   }
 
