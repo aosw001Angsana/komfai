@@ -457,17 +457,19 @@ body.ui-hidden .zoom-control { pointer-events: none; }
 .draft-label { font: inherit; font-size: 11px; color: #ffcf88; }
 .admin-row-info, .admin-row-status { overflow-wrap: anywhere; }
 .admin-row-btns a { text-decoration: none; }
-.admin-add-form input[type=url], .publish-dialog input[type=password] {
+.admin-add-form input[type=url], .publish-dialog input[type=password], .publish-dialog input[type=text] {
   background: #14110e; border: 1px solid #665648; border-radius: 8px; color: var(--text);
   width: 100%; padding: 8px 10px; user-select: text; -webkit-user-select: text;
 }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .publish-dialog {
   width: min(490px, 95vw); max-height: 90dvh; overflow: auto;
   border-radius: 18px; border: 1px solid #6d5637; padding: 20px;
   color: var(--text); background: #201b17; line-height: 1.6;
 }
 .publish-dialog::backdrop { background: #0b0806bd; }
-.publish-dialog h2 { margin: 0; font-size: 19px; font-weight: 500; color: #f9dfb4; }
+.publish-dialog h1, .publish-dialog h2 { margin: 0; font-size: 19px; font-weight: 500; color: #f9dfb4; }
 .publish-dialog h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 500; }
 .publish-dialog p, .publish-dialog small { color: var(--muted); }
 .publish-dialog small { display: block; margin-top: 6px; }
@@ -475,10 +477,30 @@ body.ui-hidden .zoom-control { pointer-events: none; }
 .publish-items { display: grid; max-height: 23dvh; overflow: auto; border-radius: 9px; background: #14110e; }
 .publish-items label { display: flex; align-items: center; gap: 8px; padding: 8px; cursor: pointer; overflow-wrap: anywhere; }
 .publish-items input { accent-color: var(--accent); flex: none; }
-.publish-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+.publish-dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .publish-dialog button:disabled { cursor: default; opacity: 0.55; }
 .publish-dialog .error { color: #ffb9ae; }
 .publish-dialog .success { color: #8ff0b7; }
+#adm-drive { display: inline-flex; align-items: center; gap: 6px; }
+#adm-drive.connected { border-color: #4f9e72; color: #a9eab6; }
+.drive-dialog .drive-lead { margin: 8px 0 6px; font-size: 13px; }
+.drive-dialog .drive-security { margin: 0 0 14px; padding: 8px 10px; border-radius: 9px; background: #16241b; color: #b7e9c7; font-size: 12px; }
+.drive-dialog .drive-field { display: block; margin: 10px 0; font-size: 13px; }
+.drive-dialog .drive-field span { display: block; margin-bottom: 4px; color: var(--text); }
+.drive-dialog .drive-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.drive-dialog .drive-connected { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #14110e; border: 1px solid #355442; }
+.drive-dialog .drive-connected strong { color: #8ff0b7; font-size: 13.5px; }
+.drive-dialog .drive-connected small { margin-top: 2px; font-size: 12px; }
+.drive-dialog .drive-autosync { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 13px; cursor: pointer; }
+.drive-dialog .drive-autosync input { margin-top: 4px; accent-color: var(--accent); flex: none; }
+.drive-dialog .drive-help, .drive-dialog .drive-token-box { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 12.5px; }
+.drive-dialog summary { cursor: pointer; color: #f8c47d; }
+.drive-dialog .drive-file-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border-bottom: 1px solid #2b231d; }
+.drive-dialog .drive-file-row:last-child { border-bottom: 0; }
+.drive-dialog .drive-file-meta { min-width: 0; overflow-wrap: anywhere; }
+.drive-dialog .drive-file-meta strong { display: block; font-size: 13px; font-weight: 500; }
+.drive-dialog .drive-file-meta small { margin-top: 2px; font-size: 11.5px; }
+.drive-dialog .drive-empty { margin: 0; padding: 12px; font-size: 12.5px; text-align: center; }
 @media (max-width: 780px), (max-height: 580px) {
   .admin-modal { padding: 6px; }
   .admin-shell { width: 96vw; height: 96dvh; overflow-y: auto; display: block; }
