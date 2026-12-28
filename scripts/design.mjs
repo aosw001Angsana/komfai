@@ -13,7 +13,8 @@ try {
   result = JSON.stringify(design);
 } catch (error) {
   result = error.message === 'limit' ? 'limit' : 'failed';
-  console.error('Could not generate a design. Check GitHub Models access and quotas.');
+  const code = /^(model-\d+-[A-Za-z0-9_-]*|invalid|limit)$/.test(error.message) ? error.message : error.name;
+  console.error('::error::Design unavailable (' + code + '). Check GitHub Models access and quotas.');
   process.exitCode = 1;
 }
 appendFileSync(process.env.GITHUB_OUTPUT, 'plan=' + result + '\n');
