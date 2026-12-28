@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { fixtureBounds, fixtureView } from '../src/controls/fixtureView.js';
+import { createCategoryFixture } from '../src/scene/fixtures.js';
+import { loadUploaded3DBuffer } from '../src/scene/uploader.js';
+
+const room = { w: 7.6, d: 10.7, h: 6.2 };
+const desktop = { width: 1150, height: 740, left: 320, top: 106, bottom: 145 };
+const mobile = { width: 390, height: 844, left: 0, top: 94, bottom: 155 };
+
+test('each Wall sample is one compact fixture flush with the wall', () => {
+  for (const variant of [0, 1, 2]) {
+    const fixture = createCategoryFixture('wall', new THREE.MeshStandardMaterial(), room.h, variant);
+    const box = fixtureBounds(fixture.group, fixture, 'wall');
+    const size = box.getSize(new THREE.Vector3());
+    assert.ok(Math.abs(box.min.z) < 1e-6);
+    assert.ok(Math.abs(box.getCenter(new THREE.Vector3()).x) < 1e-6);
+    assert.ok(size.x < 0.3 && size.y > 0.3 && size.z < 0.35);
+    assert.ok(fixture.lights.every(light => light.position.z > 0));
+  }
+});
+
+test('an off-centre uploaded Wall model sits flat against the panel and is clickable', async () => {
+  const obj = 'v 1 1 2\nv 2 1 2\nv 1 3 2\nv 1 2 3\nf 1 2 3\nf 1 3 4\n';
+  const fixture = await loadUploaded3DBuffer(new TextEncoder().encode(obj).buffer, 'test.obj', 'wall');
+  const holder = new THREE.Group();
+  holder.add(fixture.group);
+  holder.position.set(-2.32, 1.89, -2.97);
+  holder.rotation.z = Math.PI / 5;
+  const box = fixtureBounds(holder, fixture, 'wall');
+  const center = box.getCenter(new THREE.Vector3());
+  assert.ok(Math.abs(box.min.z - holder.position.z) < 1e-6);
+  assert.ok(Math.abs(center.x - holder.position.x) < 1e-6);
+  assert.ok(Math.abs(center.y - holder.position.y) < 1e-6);
+  assert.equal(fixture.group.getObjectByProperty('isMesh', true).userData.lamp, 'main');
+});
+
+test('public preview bounds ignore transparent padding and follow the mount and scale', () => {
+  const holder = new THREE.Group();
+  holder.position.set(1, 2, -3);
+  holder.scale.setScalar(2);
+  holder.add(new THREE.Mesh(new THREE.PlaneGeometry(4, 4)));
+  const preview = { size: new THREE.Vector3(0.25, 0.5, 0.125), updateView() {} };
+  const box = fixtureBounds(holder, preview, 'wall');
+  assert.deepEqual(box.min.toArray(), [0.75, 1.5, -3]);
+  assert.deepEqual(box.max.toArray(), [1.25, 2.5, -2.75]);
+  assert.equal(fixtureBounds(holder, preview, 'floor').min.y, 2);
+  assert.equal(fixtureBounds(holder, preview, 'ceiling').max.y, 2);
+});
+
+for (const [mount, center, size] of [
+  ['wall', [-2.32, 1.89, -2.87], [0.18, 0.5, 0.2]],
+  ['wall', [0, 2.13, -5], [0.68, 0.44, 0.25]],
+  ['ceiling', [0, 5.1, -0.35], [1.35, 1.92, 1.36]],
+  ['floor', [-1.15, 0.85, 0.95], [1.6, 1.7, 0.5]],
+]) {
+  test(`frame the ${mount} fixture at x=${center[0]} between controls on desktop and mobile`, () => {
+    const box = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...center), new THREE.Vector3(...size));
+    for (const viewport of [desktop, mobile]) {
+      const { width, height, left, top, bottom } = viewport;
+      const view = fixtureView(box, mount, room, 65, viewport);
+      const camera = new THREE.PerspectiveCamera(65, width / height, 0.05, 160);
+      camera.position.fromArray(view.pos);
+      camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ');
+      camera.setViewOffset(width, height, view.shiftX * width, view.shiftY * height, width, height);
+      camera.updateMatrixWorld();
+      const lengths = [];
+      for (const x of [box.min.x, box.max.x]) {
+        for (const y of [box.min.y, box.max.y]) {
+          for (const z of [box.min.z, box.max.z]) {
+            const projected = new THREE.Vector3(x, y, z).project(camera);
+            const px = (1 + projected.x) * width / 2;
+            const py = (1 - projected.y) * height / 2;
+            assert.ok(projected.z > -1 && projected.z < 1);
+            assert.ok(px > left && px < width && py > top && py < height - bottom);
+            lengths.push(Math.abs(px - (left + width) / 2) / (width - left),
+              Math.abs(py - (top + height - bottom) / 2) / (height - top - bottom));
+          }
+        }
+      }
+      assert.ok(Math.max(...lengths) >= 0.38, 'zoom uses at least 76% of the limiting dimension');
+      if (mount === 'wall') assert.ok(view.yaw === 0 && view.pitch === 0);
+    }
+  });
+}

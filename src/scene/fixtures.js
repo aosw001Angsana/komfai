@@ -418,36 +418,41 @@ function buildCeiling(metalMat) {
   return finalizeFixture(root, parts, mats, -0.26, 17, 16);
 }
 
-// 7. WALL — Pair of luxury brass & crystal wall sconces
-function buildWallSconces(metalMat) {
+// 7. WALL — one sample centred on its backplate, with the wall at z = 0.
+function buildWallSconce(metalMat, variant) {
   const root = new THREE.Group();
   const mats = makeFixtureMaterials(metalMat);
   const parts = { metal: [], crystal: [], opal: [] };
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const length = [0.38, 0.46, 0.32][variant % 3] || 0.38;
+  const radius = variant === 2 ? 0.095 : 0.073;
+  const depth = radius + 0.042;
+  const shape = new THREE.Matrix4();
+  const add = (part, geo, x, y, z) => parts[part].push(prep(geo, shape.makeTranslation(x, y, z)));
 
-  const prismGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.24, 6);
-  [-1.25, 1.25].forEach((ox) => {
-    // Wall backplate facing +Z
-    m.makeTranslation(ox, 0, 0.015);
-    parts.metal.push(prep(new THREE.BoxGeometry(0.14, 0.34, 0.03), m));
-    // Glowing frosted vertical diffuser tube
-    m.makeTranslation(ox, 0.02, 0.09);
-    parts.opal.push(prep(new THREE.CylinderGeometry(0.036, 0.036, 0.26, 16), m));
-    // Brass top & bottom collars
-    m.makeTranslation(ox, 0.15, 0.09);
-    parts.metal.push(prep(new THREE.CylinderGeometry(0.072, 0.072, 0.022, 18), m));
-    m.makeTranslation(ox, -0.11, 0.09);
-    parts.metal.push(prep(new THREE.CylinderGeometry(0.072, 0.072, 0.022, 18), m));
-    // Curved curtain of crystal rods in front
-    for (let i = -3; i <= 3; i++) {
-      const a = i * 0.36;
-      m.compose(p.set(ox + Math.sin(a) * 0.082, 0.02, 0.09 + Math.cos(a) * 0.072), q.identity(), s.set(1, 1.1, 1));
-      parts.crystal.push(prep(prismGeo, m));
-    }
-  });
-
+  // A stepped mounting plate and a short neck support the fluted glass.
+  add('metal', new THREE.BoxGeometry(0.122, 0.242, 0.018), 0, 0, 0.009);
+  add('metal', new THREE.BoxGeometry(0.103, 0.223, 0.007), 0, 0, 0.0215);
+  add('metal', new THREE.CylinderGeometry(0.034, 0.034, depth, 28).rotateX(Math.PI / 2), 0, 0, depth / 2);
+  add('opal', new THREE.CylinderGeometry(radius * 0.67, radius * 0.67, length, 40), 0, 0, depth);
+  const prismGeo = new THREE.CylinderGeometry(0.0105, 0.0105, length, 6);
+  const count = Math.round(2 * Math.PI * radius / 0.021);
+  for (let i = 0; i < count; i++) {
+    const a = 2 * Math.PI * i / count;
+    add('crystal', prismGeo, Math.sin(a) * radius, 0, depth + Math.cos(a) * radius);
+  }
   prismGeo.dispose();
-  return finalizeFixture(root, parts, mats, 0.05, 14, 14);
+  for (const sign of [-1, 1]) {
+    const edge = length / 2;
+    add('metal', new THREE.CylinderGeometry(radius + 0.014, radius + 0.014, 0.024, 48), 0, sign * edge, depth);
+    add('metal', new THREE.CylinderGeometry(radius + 0.005, radius + 0.005, 0.012, 48), 0, sign * (edge + 0.018), depth);
+    add('metal', new THREE.CylinderGeometry(0.023, 0.023, 0.016, 24), 0, sign * (edge + 0.032), depth);
+    add('metal', new THREE.SphereGeometry(0.015, 20, 10), 0, sign * (edge + 0.043), depth);
+  }
+  const fixture = finalizeFixture(root, parts, mats, 0, 0.42, 2.4);
+  // Keep both pools of light in front of the brown panel.
+  fixture.lights[0].position.set(0, length / 2 + 0.05, depth);
+  fixture.lights[1].position.set(0, -length / 2 - 0.05, depth);
+  return fixture;
 }
 
 // 8. FLOOR + TABLE — Luxury marble-base brass floor lamp & matching table lamp pair
@@ -486,7 +491,7 @@ export function createCategoryFixture(categoryId, metalMat, roomHeight = 5.4, va
     case 'modern':          built = buildModern(metalMat); break;
     case 'ceiling_crystal': built = buildCeilingCrystal(metalMat); break;
     case 'ceiling':         built = buildCeiling(metalMat); break;
-    case 'wall':            built = buildWallSconces(metalMat); break;
+    case 'wall':            built = buildWallSconce(metalMat, variant); break;
     case 'floortable':      built = buildFloorTable(metalMat); break;
     default:                built = buildClassic(metalMat); break;
   }

@@ -20,6 +20,7 @@ export class Controller {
     this.fov = camera.fov;
 
     this.anim = null;
+    this.shiftX = this.shiftY = 0;
     this.keys = new Set();
     this.ray = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
@@ -54,26 +55,43 @@ export class Controller {
 
   goView(name, instant = false) {
     const spec = this.getRoomSpec();
-    const v = spec.views[name] || spec.views.room;
+    let v = name === 'chandelier' ? this.cb.getFixtureView() : spec.views[name] || spec.views.room;
     if (!v) return;
+    if (name === 'room' && this.getMountType() === 'wall' && this.camera.aspect < 1) {
+      // A portrait crop of the wide foyer would cut off its left display.
+      const [x, , z] = spec.mountWall;
+      const angle = Math.atan2(v.pos[0] - x, v.pos[2] - z);
+      v = { ...v, yaw: THREE.MathUtils.lerp(v.yaw, angle, 0.65) };
+    }
     const targetPos = new THREE.Vector3(v.pos[0], v.pos[1], v.pos[2]);
     if (instant) {
       this.pos.copy(targetPos);
       this.yaw = v.yaw;
       this.pitch = v.pitch;
+      this._shiftLens(v.shiftX ?? 0, v.shiftY ?? 0);
       this.anim = null;
       this._applyCamera();
       return;
     }
     this.anim = {
-      t: 0,
+      start: performance.now(),
       p0: this.pos.clone(),
       p1: targetPos,
       y0: this.yaw,
       y1: this._nearestAngle(this.yaw, v.yaw),
       pt0: this.pitch,
       pt1: v.pitch,
+      sx0: this.shiftX, sx1: v.shiftX ?? 0,
+      sy0: this.shiftY, sy1: v.shiftY ?? 0,
     };
+  }
+
+  _shiftLens(x, y) {
+    this.shiftX = x;
+    this.shiftY = y;
+    const aspect = this.camera.aspect;
+    if (!x && !y) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(aspect, 1, aspect * x, y, aspect, 1);
   }
 
   _nearestAngle(from, to) {
@@ -125,9 +143,12 @@ export class Controller {
         const hits = holder ? this._raycast(e.clientX, e.clientY, [holder]) : [];
         if (hits.length) {
           this.draggingFixture = true;
-          this.dragPlane.set(new THREE.Vector3(0, 1, 0), -hits[0].point.y);
+          const wall = this.getMountType() === 'wall';
+          this.dragPlane.setFromNormalAndCoplanarPoint(
+            wall ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), hits[0].point
+          );
           if (this.ray.ray.intersectPlane(this.dragPlane, this.hitPt)) {
-            this.dragOffset.set(holder.position.x - this.hitPt.x, 0, holder.position.z - this.hitPt.z);
+            this.dragOffset.subVectors(holder.position, this.hitPt);
           }
           el.style.cursor = 'grabbing';
           return;
@@ -153,7 +174,7 @@ export class Controller {
         if (this.ray.ray.intersectPlane(this.dragPlane, this.hitPt)) {
           const nx = this.hitPt.x + this.dragOffset.x;
           const nz = this.hitPt.z + this.dragOffset.z;
-          this.cb.onFixtureDrag(nx, nz);
+          this.cb.onFixtureDrag(nx, nz, this.hitPt.y + this.dragOffset.y);
         }
         return;
       }
@@ -179,19 +200,23 @@ export class Controller {
         return;
       }
 
-      if (wasClick && this.mode === 'look') {
+      if (wasClick && e.type === 'pointerup' && wasDrag) {
+        this.cb.onSelectView('chandelier');
+        return;
+      }
+      if (wasClick && e.type === 'pointerup' && this.mode === 'look') {
         const hits = this._raycast(e.clientX, e.clientY, [this.getSceneRoot()]);
         if (!hits.length) return;
         const hit = hits[0];
         const ud = hit.object.userData || {};
 
         if (ud.lamp) {
-          this.cb.onLampClick(ud.lamp);
+          this.cb.onSelectView('chandelier');
           return;
         }
         if (ud.surface === 'floor') {
           this.anim = {
-            t: 0,
+            start: performance.now(),
             p0: this.pos.clone(),
             p1: new THREE.Vector3(hit.point.x, this.eyeLevel, hit.point.z),
             y0: this.yaw,
@@ -272,12 +297,16 @@ export class Controller {
     let dirty = false;
 
     if (this.anim) {
-      this.anim.t = Math.min(1, this.anim.t + dt * 2.2);
-      const e = 1 - Math.pow(1 - this.anim.t, 3);
+      const t = Math.min(1, (performance.now() - this.anim.start) / 520);
+      const e = 1 - Math.pow(1 - t, 3);
       this.pos.lerpVectors(this.anim.p0, this.anim.p1, e);
       this.yaw = THREE.MathUtils.lerp(this.anim.y0, this.anim.y1, e);
       this.pitch = THREE.MathUtils.lerp(this.anim.pt0, this.anim.pt1, e);
-      if (this.anim.t >= 1) this.anim = null;
+      if (this.anim.sx1 != null) {
+        this._shiftLens(THREE.MathUtils.lerp(this.anim.sx0, this.anim.sx1, e),
+          THREE.MathUtils.lerp(this.anim.sy0, this.anim.sy1, e));
+      }
+      if (t >= 1) this.anim = null;
       dirty = true;
     }
 

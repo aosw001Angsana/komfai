@@ -311,7 +311,8 @@ export function createStaircaseFurniture(mats, backZ) {
   addPottedPalm(plants, -2.91, -0.86, 1.28, mats);
 
   const consoleZ = backZ + 2.58;
-  addBouquet(group, -2.47, 0.875, consoleZ, 1.34, mats, mats.ceramic);
+  // Keep the flowers below the Wall display, including in the close-up.
+  addBouquet(group, -2.58, 0.875, consoleZ, 0.93, mats, mats.ceramic);
   vase(group, mats.celadon, -2.03, 0.875, consoleZ, 0.083, 0.24);
   addPainting(group, mats, 0, 4.81, backZ + 0.018, 1.98);
   for (const x of [-2.36, 2.36]) {

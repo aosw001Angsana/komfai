@@ -326,6 +326,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 4px; cur
   pointer-events: none; transition: opacity 0.4s; white-space: nowrap;
 }
 .hint-toast.fade { opacity: 0; }
+.fixture-actions, #btn-catalog, .fixture-focus .hint-toast { display: none; }
+.fixture-focus .fixture-actions { display: flex; gap: 6px; }
+.fixture-actions .act-btn:hover, #btn-catalog[aria-expanded="true"] {
+  background: var(--accent); color: var(--accent-ink);
+}
 
 /* Top-Right Toolbar & Popovers */
 .top-right {
@@ -417,7 +422,13 @@ body.ui-hidden .show-ui-btn { display: inline-flex; }
   .hint-toast { display: none; }
 }
 @media (max-width: 780px) {
-  .left-panel { top: 58px; left: 10px; width: 232px; max-height: calc(100vh - 235px); }
+  .fixture-actions { display: flex; }
+  #btn-catalog { display: block; }
+  #ui:not(.fixture-focus) #btn-back-room,
+  #btn-catalog[aria-expanded="true"] span:first-child,
+  #btn-catalog[aria-expanded="false"] span:last-child,
+  #ui:not(.catalog-open) .left-panel { display: none; }
+  .left-panel { top: 94px; left: 10px; width: 232px; max-height: max(130px, calc(100dvh - 265px)); }
   .top-center { top: 10px; left: 10px; transform: none; align-items: flex-start; }
   .top-right { top: 10px; right: 10px; }
   .tool-btn .lbl { display: none; }

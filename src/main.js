@@ -19,6 +19,7 @@ import { CatalogDB } from './storage/catalogDB.js';
 import { CATEGORY_MAP } from './data/catalog.js';
 import { SkySystem } from './scene/sky.js';
 import { Controller } from './controls/Controller.js';
+import { fixtureBounds, fixtureView } from './controls/fixtureView.js';
 import { defaultState, loadState, saveState, clearSavedState, LayoutHistory } from './state.js';
 import { UI } from './ui/UI.js';
 import { setLang, t } from './ui/i18n.js';
@@ -136,14 +137,26 @@ async function boot() {
     const base = activeMount === 'wall' ? spec.mountWall : activeMount === 'floor' ? spec.mountFloor : spec.mountCeiling;
     const f = state.fixture;
 
-    const maxX = spec.w / 2 - 0.65;
-    const maxZ = spec.d / 2 - 0.65;
-    fixtureHolder.position.set(
-      THREE.MathUtils.clamp(base[0] + f.offsetX, -maxX, maxX),
-      base[1] + f.heightOffset,
-      THREE.MathUtils.clamp(base[2] + f.offsetZ, -maxZ, maxZ)
-    );
-    fixtureHolder.rotation.y = (f.rotDeg * Math.PI) / 180;
+    const angle = THREE.MathUtils.degToRad(f.rotDeg);
+    if (activeMount === 'wall') {
+      // Drag and rotate in the panel plane. Keep the backplate against the wall.
+      const halfWidth = (Math.abs(Math.cos(angle)) * activeBaseDims.wCm +
+        Math.abs(Math.sin(angle)) * activeBaseDims.hCm) * f.scale / 200;
+      const travel = Math.max(0, spec.panelWidth / 2 - halfWidth - 0.015);
+      f.offsetX = THREE.MathUtils.clamp(f.offsetX, -travel, travel);
+      f.offsetZ = 0;
+      fixtureHolder.position.set(base[0] + f.offsetX, base[1] + f.heightOffset, base[2] + 0.001);
+      fixtureHolder.rotation.set(0, 0, angle);
+    } else {
+      const maxX = spec.w / 2 - 0.65;
+      const maxZ = spec.d / 2 - 0.65;
+      fixtureHolder.position.set(
+        THREE.MathUtils.clamp(base[0] + f.offsetX, -maxX, maxX),
+        base[1] + f.heightOffset,
+        THREE.MathUtils.clamp(base[2] + f.offsetZ, -maxZ, maxZ)
+      );
+      fixtureHolder.rotation.set(0, angle, 0);
+    }
     fixtureHolder.scale.setScalar(f.scale);
     fixtureHolder.updateMatrixWorld(true);
     refreshShadows();
@@ -192,14 +205,15 @@ async function boot() {
 
     state.productId = prod.id;
     state.category = prod.category;
+    const mount = prod.mount || CATEGORY_MAP[prod.category]?.mount || 'ceiling';
     if (resetTransform) {
+      if (mount !== activeMount) state.fixture.rotDeg = 0;
       state.fixture.offsetX = 0;
       state.fixture.offsetZ = 0;
       state.fixture.heightOffset = 0;
       state.fixture.scale = 1.0;
     }
 
-    const mount = prod.mount || CATEGORY_MAP[prod.category]?.mount || 'ceiling';
     const spec = rooms.getActiveSpec();
 
     // Original meshes are only accessible inside an authenticated session.
@@ -216,13 +230,14 @@ async function boot() {
             parsedModelCache.set(cacheKey, loaded);
           }
         } catch (err) {
+          if (mySeq !== loadSeq) return;
           console.error('Failed loading persisted 3D file:', err);
         }
       }
       if (loaded) {
         mountFixtureObject(loaded, mount);
         ui?.syncFixtureSliders();
-        return;
+        return true;
       }
     }
 
@@ -232,7 +247,7 @@ async function boot() {
         if (mySeq !== loadSeq) { loaded.dispose(); return; }
         mountFixtureObject(loaded, mount);
         ui?.syncFixtureSliders();
-        return;
+        return true;
       } catch {
         if (mySeq !== loadSeq) return;
         ui?.showHint(t('preview_failed'));
@@ -243,6 +258,7 @@ async function boot() {
     const built = createCategoryFixture(prod.category, rooms.mats.metal, spec.h, prod.variant || 0);
     mountFixtureObject(built, mount);
     ui?.syncFixtureSliders();
+    return true;
   }
 
   // GPU TSL Sky Dome (0 ms CPU cost)
@@ -325,7 +341,7 @@ async function boot() {
 
   rooms.applyMaterials(state.materials, state.floorStyle);
   const linked = catalogDB.getById(new URLSearchParams(location.search).get('product'));
-  if (linked) state.tab = 'products';
+  if (linked) { state.tab = 'products'; state.view = 'chandelier'; }
   await loadProductIntoScene(linked?.id || state.productId, Boolean(linked));
   applySky();
   applyAllLamps();
@@ -398,12 +414,21 @@ async function boot() {
     getFixtureHolder: () => fixtureHolder,
     getMountType: () => activeMount,
     callbacks: {
-      onFixtureDrag: (worldX, worldZ) => {
+      getFixtureView: () => {
+        const spec = rooms.getActiveSpec();
+        if (!activeFixture) return spec.views.room;
+        const box = fixtureBounds(fixtureHolder, activeFixture, activeMount);
+        const viewport = ui?.fixtureViewport() ?? { width: innerWidth, height: innerHeight, left: 0, top: 0, bottom: 0 };
+        return fixtureView(box, activeMount, spec, camera.fov, viewport);
+      },
+      onFixtureDrag: (worldX, worldZ, worldY) => {
         const spec = rooms.getActiveSpec();
         const base = activeMount === 'wall' ? spec.mountWall : activeMount === 'floor' ? spec.mountFloor : spec.mountCeiling;
         state.fixture.offsetX = worldX - base[0];
-        state.fixture.offsetZ = worldZ - base[2];
+        if (activeMount === 'wall') state.fixture.heightOffset = worldY - base[1];
+        else state.fixture.offsetZ = worldZ - base[2];
         placeFixture();
+        if (activeMount === 'wall') ui?.syncFixtureSliders();
       },
       onFixtureDragEnd: () => {
         history.push({ ...state.fixture });
@@ -420,16 +445,12 @@ async function boot() {
       },
       onFixtureNudge: (dx, dz) => {
         state.fixture.offsetX += dx;
-        state.fixture.offsetZ += dz;
+        if (activeMount === 'wall') state.fixture.heightOffset -= dz;
+        else state.fixture.offsetZ += dz;
         placeFixture();
+        if (activeMount === 'wall') ui?.syncFixtureSliders();
         history.push({ ...state.fixture });
         ui?.syncHistory(history.canUndo(), history.canRedo());
-        saveState(state);
-      },
-      onLampClick: () => {
-        state.lamps.main.on = !state.lamps.main.on;
-        applyAllLamps();
-        ui?.syncAllLamps();
         saveState(state);
       },
       onFovWheel: (fov) => { ui?.syncFov(fov); saveState(state); },
@@ -442,6 +463,7 @@ async function boot() {
     },
   });
 
+  controller.setMode(state.mode);
   controller.eyeLevel = state.eyeLevel;
   controller.goView(state.view, true);
 
@@ -474,10 +496,15 @@ async function boot() {
     saveState(state);
   }
 
+  function refitFixture() {
+    if (ui && state.view === 'chandelier' && activeFixture) controller.goView('chandelier', true);
+  }
+
   function resize() {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     applyQuality(state.quality);
+    refitFixture();
   }
   addEventListener('resize', resize);
 
@@ -521,18 +548,16 @@ async function boot() {
       fixtureHolder.clear();
       activeFixture?.dispose?.();
       activeFixture = null;
-      loadProductIntoScene(state.productId).then(() => ui.refreshAll());
+      loadProductIntoScene(state.productId).then(loaded => {
+        if (loaded) { ui.refreshAll(); refitFixture(); }
+      });
     },
     getFixtureMetrics: () => {
       const sc = state.fixture.scale;
       const spanCm = Math.max(1, Math.round(activeBaseDims.spanCm * sc));
       const hCm = Math.max(1, Math.round(activeBaseDims.hCm * sc));
       const heightOffsetCm = Math.round(state.fixture.heightOffset * 100);
-      fixtureHolder.updateMatrixWorld(true);
-      const wb = new THREE.Box3().setFromObject(fixtureHolder);
-      const bottom = activeFixture?.updateView
-        ? fixtureHolder.position.y - hCm / 100 * (activeMount === 'ceiling' ? 1 : activeMount === 'wall' ? 0.5 : 0)
-        : wb.min.y;
+      const bottom = activeFixture ? fixtureBounds(fixtureHolder, activeFixture, activeMount).min.y : 0;
       const floorClearanceCm = Number.isFinite(bottom) ? Math.max(0, Math.round(bottom * 100)) : 0;
       return { baseSpanCm: activeBaseDims.spanCm, spanCm, hCm, heightOffsetCm, floorClearanceCm };
     },
@@ -551,9 +576,8 @@ async function boot() {
       state.fixture.offsetX = 0;
       state.fixture.offsetZ = 0;
       state.fixture.heightOffset = 0;
-      await loadProductIntoScene(state.productId, false);
-      controller.goView('room', false);
-      state.view = 'room';
+      if (!await loadProductIntoScene(state.productId)) return;
+      ui.selectView('room', { keepCatalog: true });
       ui?.syncFixtureSliders();
       refreshShadows();
       saveState(state);
@@ -567,15 +591,21 @@ async function boot() {
     onSelectCategory: async (catId) => {
       state.category = catId;
       const first = catalogDB.getByCategory(catId)[0];
-      if (first) await loadProductIntoScene(first.id, true);
+      if (!first || !await loadProductIntoScene(first.id, true)) return;
+      if (state.view === 'chandelier' || (catId === 'wall' && innerWidth > 780)) {
+        ui.selectView('chandelier', { keepCatalog: true });
+      } else if (state.view === 'room' && camera.aspect < 1) {
+        controller.goView('room');
+      }
       history.push({ ...state.fixture });
       ui?.syncHistory(history.canUndo(), history.canRedo());
       saveState(state);
     },
     onSelectProduct: async (productId) => {
-      await loadProductIntoScene(productId, true);
+      if (!await loadProductIntoScene(productId, true)) return;
       const prod = catalogDB.getById(productId);
       ui?.refreshAll();
+      ui.selectView('chandelier');
       history.push({ ...state.fixture });
       ui?.syncHistory(history.canUndo(), history.canRedo());
       saveState(state);
@@ -595,6 +625,7 @@ async function boot() {
 
         if (state.productId === productId) {
           mountFixtureObject(parsed, mount);
+          refitFixture();
         }
         await publishUpload(productId);
       } catch (err) {
@@ -604,7 +635,7 @@ async function boot() {
     onAdminDeleteModel: async (productId) => {
       await catalogDB.removeModelFile(productId);
       ui.setAdminStatus(t('admin_pending'));
-      if (state.productId === productId) await loadProductIntoScene(productId, false);
+      if (state.productId === productId && await loadProductIntoScene(productId)) refitFixture();
       ui?.refreshAll();
     },
     onAdminAddProduct: async ({ name, category, mount, url, thumbFile, modelFile }) => {
@@ -645,7 +676,7 @@ async function boot() {
       ui.setAdminStatus(t('admin_pending'));
       if (state.productId === productId) {
         const fallback = catalogDB.getByCategory(state.category)[0] || catalogDB.getAll()[0];
-        if (fallback) await loadProductIntoScene(fallback.id, true);
+        if (fallback && await loadProductIntoScene(fallback.id, true)) refitFixture();
       }
       ui?.refreshAll();
     },
@@ -672,7 +703,7 @@ async function boot() {
           return catalogDB.importBundleJSON(text, password);
         });
         parsedModelCache.clear();
-        await loadProductIntoScene(state.productId, false);
+        if (await loadProductIntoScene(state.productId)) refitFixture();
         ui?.refreshAll();
         ui.setAdminStatus(t('import_ok') + ' · ' + res.modelsCount + ' 3D');
       } catch (err) {
@@ -701,6 +732,7 @@ async function boot() {
     },
     onToggleAllLamps: () => toggleAllLamps(),
     onModeChange: (m) => { controller.setMode(m); saveState(state); },
+    onVisibilityChange: refitFixture,
     onViewSelect: (v) => { controller.goView(v); saveState(state); },
     onEyeLevel: (y) => { controller.setEyeLevel(y); saveState(state); },
     onFov: (fov) => { controller.setFov(fov); saveState(state); },
@@ -756,6 +788,7 @@ async function boot() {
     onSave: () => saveState(state),
   });
   ui.syncHistory(false, false);
+  refitFixture();
 
   // Support direct Admin link (?admin=1 or #admin)
   if (location.hash === '#admin' || new URLSearchParams(location.search).get('admin') === '1') {

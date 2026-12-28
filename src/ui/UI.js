@@ -89,6 +89,9 @@ export class UI {
   render() {
     const s = this.state;
     const views = ['room', 'chandelier', 'balcony', 'window'];
+    this.root.classList.toggle('fixture-focus', s.view === 'chandelier');
+    const catalogOpen = s.view !== 'chandelier';
+    this.root.classList.toggle('catalog-open', catalogOpen);
     this.root.innerHTML = `
       <div id="stats" class="stats ui-fade" ${s.showStats ? '' : 'hidden'}></div>
 
@@ -117,6 +120,12 @@ export class UI {
             <button class="act-btn" id="btn-redo" disabled>${t('redo')}</button>
             <button class="act-btn" id="btn-reset-layout">${t('reset_layout')}</button>
           </div>
+        </div>
+        <div class="fixture-actions">
+          <button class="act-btn" id="btn-back-room">← ${t('back_to_room')}</button>
+          <button class="act-btn" id="btn-catalog" aria-expanded="${catalogOpen}">
+            <span>${t('catalog_menu')}</span><span>${t('hide_ui')}</span>
+          </button>
         </div>
         <div class="hint-toast" id="hint-toast">${t(s.mode === 'move' ? 'hint_move' : 'hint_look')}</div>
       </div>
@@ -556,6 +565,8 @@ export class UI {
     const totalUp = db.countUploaded();
     const pending = db.changes().length;
 
+    const addCategory = this.adminCat === 'all' ? 'modern' : this.adminCat;
+    const addMount = LUXE_CATEGORIES.find(c => c.id === addCategory)?.mount;
     shell.innerHTML = `
       <div class="admin-head">
         <div>
@@ -599,16 +610,16 @@ export class UI {
           <label>${t('admin_f_cat')}</label>
           <select id="add-cat">
             ${LUXE_CATEGORIES.map((c) =>
-              `<option value="${c.id}" ${c.id === (this.adminCat === 'all' ? 'modern' : this.adminCat) ? 'selected' : ''}>${t('cat_' + c.id)}</option>`
+              `<option value="${c.id}" ${c.id === addCategory ? 'selected' : ''}>${t('cat_' + c.id)}</option>`
             ).join('')}
           </select>
         </div>
         <div class="f-col">
           <label>${t('admin_f_mount')}</label>
           <select id="add-mount">
-            <option value="ceiling">${t('mnt_ceiling')}</option>
-            <option value="wall">${t('mnt_wall')}</option>
-            <option value="floor">${t('mnt_floor')}</option>
+            <option value="ceiling" ${addMount === 'ceiling' ? 'selected' : ''}>${t('mnt_ceiling')}</option>
+            <option value="wall" ${addMount === 'wall' ? 'selected' : ''}>${t('mnt_wall')}</option>
+            <option value="floor" ${addMount === 'floor' ? 'selected' : ''}>${t('mnt_floor')}</option>
           </select>
         </div>
         <div class="f-col">
@@ -857,6 +868,10 @@ export class UI {
     r.querySelector('#btn-show-ui').addEventListener('click', () => this.toggleHidden(false));
 
     // Viewpoints
+    r.querySelector('#btn-back-room').addEventListener('click', () => this.selectView('room'));
+    r.querySelector('#btn-catalog').addEventListener('click', (e) => {
+      e.currentTarget.setAttribute('aria-expanded', String(r.classList.toggle('catalog-open')));
+    });
     r.querySelectorAll('[data-view]').forEach((b) =>
       b.addEventListener('click', () => this.selectView(b.dataset.view))
     );
@@ -1174,8 +1189,29 @@ export class UI {
     this.act.onModeChange(mode);
   }
 
-  selectView(name) {
+  fixtureViewport() {
+    const width = innerWidth, height = innerHeight;
+    const hidden = document.body.classList.contains('ui-hidden');
+    const rect = selector => this.root.querySelector(selector).getBoundingClientRect();
+    return {
+      width, height,
+      left: hidden || width <= 780 ? 0 : rect('.left-panel').right + 12,
+      top: hidden ? 0 : Math.min(height * 0.22, rect('.top-center').bottom + 12),
+      bottom: hidden ? 0 : Math.min(height * 0.30, height - rect('.bottom-dock').top + 12),
+    };
+  }
+
+  selectView(name, { keepCatalog = false } = {}) {
     this.state.view = name;
+    this.root.classList.toggle('fixture-focus', name === 'chandelier');
+    if (!keepCatalog) {
+      this.root.classList.remove('catalog-open');
+      this.root.querySelector('#btn-catalog').setAttribute('aria-expanded', 'false');
+    }
+    if (this.openPopover === 'view') {
+      this.openPopover = null;
+      this._syncPopovers();
+    }
     this.root.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
     this.act.onViewSelect(name);
   }
@@ -1196,6 +1232,7 @@ export class UI {
       this.openLamp = null;
       this._syncPopovers();
     }
+    this.act.onVisibilityChange();
   }
 
   showHint(msg) {

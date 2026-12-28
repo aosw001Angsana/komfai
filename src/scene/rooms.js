@@ -12,7 +12,8 @@ export const ROOM_SPECS = {
     h: 6.2,
     d: 10.7,
     mountCeiling: [0, 6.35, -0.35],
-    mountWall: [0.05, 1.88, -2.984],
+    mountWall: [-2.32, 1.89, -2.97],
+    panelWidth: 1.18,
     mountFloor: [-1.15, 0, 0.95],
     defaultCategory: 'sling',
     views: {
@@ -28,7 +29,8 @@ export const ROOM_SPECS = {
     h: 4.9,
     d: 10.4,
     mountCeiling: [0, 5.16, -0.25],
-    mountWall: [0, 2.13, -5.195],
+    mountWall: [0, 2.13, -5.16],
+    panelWidth: 2.64,
     mountFloor: [-2.54, 0, -0.68],
     defaultCategory: 'modern_luxury',
     views: {
@@ -51,19 +53,6 @@ function addMoldingBox(parent, cx, cy, z, rw, rh, t, mat, rotY = 0) {
   const rt = lf.clone(); rt.position.x = rw / 2;
   g.add(top, bot, lf, rt);
   parent.add(g);
-}
-
-function addSconce(parent, mats, x, y, z) {
-  const wash = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 2.34), mats.sconceGlow);
-  wash.position.set(x, y, z + 0.012);
-  wash.raycast = () => {};
-  parent.add(wash);
-  block(parent, mats.walnut, x, y, z + 0.037, 0.125, 0.67, 0.074, 0.025);
-  block(parent, mats.antiqueBrass, x, y, z + 0.075, 0.065, 0.77, 0.06);
-  place(parent, new THREE.CylinderGeometry(0.043, 0.043, 0.48, 16), mats.coveLed, x, y, z + 0.13);
-  for (const end of [-0.25, 0.25]) {
-    place(parent, new THREE.CylinderGeometry(0.052, 0.052, 0.036, 16), mats.antiqueBrass, x, y + end, z + 0.13);
-  }
 }
 
 function addNiche(parent, mats, x, z) {
@@ -116,12 +105,15 @@ function addSalonWall(parent, mats, z) {
   parent.add(decor);
   for (const side of [-1, 1]) {
     addNiche(parent, mats, side * 2.08, z);
-    addSconce(decor, mats, side * 1.22, 2.11, z);
     block(parent, mats.trim, side * 2.79, 2.38, z + 0.08, 0.13, 4.76, 0.16);
     block(parent, mats.trim, side * 2.79, 4.47, z + 0.13, 0.23, 0.23, 0.26);
   }
   addMoldingBox(parent, 0, 2.48, z, 2.74, 3.75, 0.032, mats.trim);
-  addPainting(decor, mats, 0, 2.13, z + 0.005, 1.98);
+  const painting = addPainting(decor, mats, 0, 2.13, z + 0.005, 1.98);
+  // Switch only the centre panel. The surrounding cabinets stay in place.
+  const [x, , face] = ROOM_SPECS.living.mountWall;
+  const panel = block(decor, mats.wallPanel, x, 2.54, face - 0.02, ROOM_SPECS.living.panelWidth, 3.47, 0.04);
+  panel.visible = false;
   block(parent, mats.walnut, 0, 0.37, z + 0.246, 2.7, 0.74, 0.49, 0.035);
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.663;
@@ -144,7 +136,7 @@ function addSalonWall(parent, mats, z) {
   block(parent, mats.door, -3.48, 3.47, z + 0.085, 0.98, 1.92, 0.029);
   addMoldingBox(parent, -3.48, 3.5, z + 0.1, 0.76, 1.63, 0.034, mats.trim);
   block(parent, mats.antiqueBrass, -3.83, 3.4, z + 0.15, 0.026, 0.26, 0.046);
-  return decor;
+  return { panel, painting };
 }
 
 function addDrapes(parent, mats, x, height, facing) {
@@ -273,7 +265,9 @@ export async function createRoomsManager() {
     frame: new THREE.MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.36 }),
     door: new THREE.MeshStandardMaterial({ color: DEFAULT_MATERIALS.door, roughness: 0.45 }),
     doorGlass: new THREE.MeshStandardMaterial({ color: '#394046', roughness: 0.18, metalness: 0.28 }),
-    bronze: new THREE.MeshStandardMaterial({ color: '#61432a', metalness: 0.68, roughness: 0.32 }),
+    wallPanel: new THREE.MeshStandardMaterial({
+      color: '#814d31', map: plasterTone, roughness: 0.72, bumpMap: plasterBump, bumpScale: 0.002,
+    }),
     darkFluted: new THREE.MeshStandardMaterial({ color: '#242629', roughness: 0.44, metalness: 0.18 }),
     ceramic: new THREE.MeshStandardMaterial({ color: '#eee5d5', roughness: 0.38 }),
   };
@@ -456,19 +450,18 @@ export async function createRoomsManager() {
     // Left Recessed Bronze/Walnut Decorative Alcove + Lacquer Console Table (Photo #1)
     const alcoveFrame = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.52, 0.08), mats.trim);
     alcoveFrame.position.set(-2.32, 1.26, -hd + 2.32);
-    const alcoveBack = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.34, 0.06), mats.bronze);
-    alcoveBack.position.set(-2.32, 1.24, -hd + 2.35);
-    const alcoveLed = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.03, 0.14), mats.coveLed);
-    alcoveLed.position.set(-2.32, 2.38, -hd + 2.38);
+    const [panelX, , panelFace] = ROOM_SPECS.staircase.mountWall;
+    const alcoveBack = new THREE.Mesh(new THREE.BoxGeometry(ROOM_SPECS.staircase.panelWidth, 2.34, 0.06), mats.wallPanel);
+    alcoveBack.position.set(panelX, 1.24, panelFace - 0.03);
+    alcoveBack.receiveShadow = true;
     const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.07, 0.48), mats.walnut);
     consoleTop.position.set(-2.32, 0.84, -hd + 2.58);
     const consoleBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.78, 0.40), mats.walnut);
     consoleBody.position.set(-2.32, 0.41, -hd + 2.56);
     const consoleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.03, 0.42), mats.metal);
     consoleTrim.position.set(-2.32, 0.78, -hd + 2.56);
-    stairRoom.add(alcoveFrame, alcoveBack, alcoveLed, consoleTop, consoleBody, consoleTrim);
+    stairRoom.add(alcoveFrame, alcoveBack, consoleTop, consoleBody, consoleTrim);
     addContact(stairRoom, -2.32, -hd + 2.62, 1.87, 0.9);
-    addSconce(stairRoom, mats, -2.32, 1.94, -hd + 2.39);
 
     // Real Openwork Gilded Oval-and-Grid Partition Screen inside Central Arch (Photo #1!)
     const scrZ = -hd + 0.55;
@@ -579,9 +572,6 @@ export async function createRoomsManager() {
 
     // The middle panel frames the landscape above the gallery rail.
     [-2.45, 0, 2.45].forEach((x) => addMoldingBox(stairRoom, x, 4.67, -hd, 2.31, 2.31, 0.038, mats.trim));
-    for (const x of [-2.45, 2.45]) {
-      addSconce(stairRoom, mats, x, 4.74, -hd);
-    }
     for (const z of [-1.25, 1.05, 3.35]) {
       addMoldingBox(stairRoom, hw, 3.23, z, 2.05, 4.84, 0.04, mats.trim, -Math.PI / 2);
     }
@@ -846,7 +836,10 @@ export async function createRoomsManager() {
     mats,
     getActiveSpec: () => ROOM_SPECS[activeRoomId],
     setRoom,
-    setMount(mount) { salonWallDecor.visible = mount !== 'wall'; },
+    setMount(mount) {
+      salonWallDecor.panel.visible = mount === 'wall';
+      salonWallDecor.painting.visible = mount !== 'wall';
+    },
     setShowFurniture,
     setDecor(decor) {
       livingFurniture.userData.styleRoom(decor);

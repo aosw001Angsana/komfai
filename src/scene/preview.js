@@ -112,9 +112,10 @@ export async function loadTurntable(preview, mount) {
   if (mount === 'ceiling') plane.position.y = -size.y / 2;
   if (mount === 'floor') plane.position.y = size.y / 2;
   if (mount === 'wall') plane.position.z = size.z / 2;
-  const light = new THREE.PointLight('#ffd39e', 20, 16, 1.7);
+  const intensity = mount === 'wall' ? 0.65 : 20;
+  const light = new THREE.PointLight('#ffd39e', intensity, 16, 1.7);
   light.position.copy(plane.position);
-  if (mount === 'wall') light.position.z += size.z * 0.5;
+  if (mount === 'wall') light.position.z = Math.max(0.12, size.z);
   group.add(plane, light);
   const angles = elevations(mount);
   const direction = new THREE.Vector3();
@@ -132,11 +133,11 @@ export async function loadTurntable(preview, mount) {
         texture.offset.set((index % COLS) / COLS, 1 - (Math.floor(index / COLS) + 1) / ROWS);
         frame = index;
       }
-      plane.lookAt(camera.position);
+      if (mount !== 'wall') plane.lookAt(camera.position);
     },
     setLamp(on, hex, brightness) {
       light.color.set(hex);
-      light.intensity = on ? 20 * brightness : 0;
+      light.intensity = on ? intensity * brightness : 0;
       material.color.set('#ffffff').lerp(light.color, on ? 0.19 : 0).multiplyScalar(on ? 0.8 + 0.2 * brightness : 0.58);
     },
     dispose() { texture.dispose(); plane.geometry.dispose(); material.dispose(); },

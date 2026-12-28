@@ -110,8 +110,9 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
     : mount === 'wall'
       ? 0
       : scaledSize.y * 0.72;
-  const mainLight = new THREE.PointLight('#ffd39e', 20, 16, 1.7);
-  mainLight.position.set(0, lightY, mount === 'wall' ? scaledSize.z * 0.6 : 0);
+  const intensity = mount === 'wall' ? 0.65 : 20;
+  const mainLight = new THREE.PointLight('#ffd39e', intensity, 16, 1.7);
+  mainLight.position.set(0, lightY, mount === 'wall' ? Math.max(0.12, scaledSize.z * 0.75) : 0);
   mainLight.castShadow = true;
   mainLight.shadow.mapSize.set(512, 512);
   mainLight.shadow.bias = -0.0015;
@@ -122,7 +123,7 @@ export async function loadUploaded3DBuffer(buffer, name = 'model.glb', mount = '
   const setLamp = (on, hex, br) => {
     const c = new THREE.Color(hex);
     mainLight.color.copy(c);
-    mainLight.intensity = on ? 20 * br : 0;
+    mainLight.intensity = on ? intensity * br : 0;
   };
 
   return { group: wrapper, setLamp, name, size: scaledSize };
