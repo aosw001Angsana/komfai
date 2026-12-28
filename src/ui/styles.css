@@ -521,15 +521,16 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .login-title h2 { margin: 0; font-size: 20px; font-weight: 500; color: #fff0d7; }
 .login-shell p { color: var(--muted); margin: 10px 0 16px; }
 .login-shell label { display: block; margin: 10px 0; }
-.login-shell input[type=password] {
+.login-shell input[type=text], .login-shell input[type=password] {
   display: block; margin-top: 4px; border: 1px solid #665648; border-radius: 8px;
-  background: #15110e; width: 100%; padding: 10px; user-select: text; -webkit-user-select: text;
+  background: #15110e; color: var(--text); width: 100%; padding: 10px; user-select: text; -webkit-user-select: text;
 }
 .login-shell input:focus-visible { outline: 2px solid var(--accent); }
-.login-shell details { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
-.login-shell summary { cursor: pointer; }
-.login-shell details p, .login-shell .remember { font-size: 12px; }
-.login-shell .remember { display: flex; align-items: center; gap: 5px; }
+.login-shell details, .publish-auth-box { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.login-shell summary, .publish-auth-box summary { cursor: pointer; color: #f8c47d; }
+.login-shell details p, .login-shell .remember, .publish-auth-box p, .publish-auth-box .remember { font-size: 12px; }
+.login-shell .remember, .publish-auth-box .remember { display: flex; align-items: center; gap: 6px; margin-top: 8px; cursor: pointer; }
+.publish-auth-box .remember input { accent-color: var(--accent); }
 .login-shell a { color: #f8c47d; }
 .login-shell footer { margin-top: 16px; justify-content: flex-end; }
 #admin-status { padding: 10px 18px; color: #a9eab6; background: #12291c; }

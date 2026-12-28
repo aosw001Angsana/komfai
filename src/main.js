@@ -550,13 +550,28 @@ async function boot() {
   }
 
   async function publishUpload(id) {
+    if (!catalogDB.hasPublishToken) {
+      if (driveSession.connected && driveSession.autoSync) {
+        ui.setAdminStatus(t('drive_uploading'), true);
+        try {
+          await driveSession.backupCatalog(catalogDB);
+          ui.setAdminStatus(t('drive_saved_local_and_drive'));
+        } catch {
+          ui.setAdminStatus(t('upload_ok') + ' · ' + t('drive_auth'), false, true);
+        }
+      } else {
+        ui.setAdminStatus(t('upload_ok'));
+      }
+      ui.refreshAll();
+      return;
+    }
     ui.setAdminStatus(t('preview_rendering'), true);
     let published = false;
     try {
       await catalogDB.publish(new Set([id]), publicPreview);
       published = true;
     } catch (error) {
-      const message = /^(preview_|publish_)/.test(error.message) ? t(error.message) : t('publish_failed');
+      const message = /^(preview_|publish_|admin_not_owner)/.test(error.message) ? t(error.message) : t('publish_failed');
       ui.setAdminStatus(t('preview_saved') + ' ' + message, false, true);
     }
     if (published) {
@@ -589,7 +604,7 @@ async function boot() {
       ui.setAdminStatus(t('import_ok') + ' · ' + res.modelsCount + ' 3D');
       return res;
     },
-    onPublish: ids => catalogDB.publish(ids, publicPreview),
+    onPublish: (ids, auth) => catalogDB.publish(ids, publicPreview, auth),
     onLock: () => {
       driveSession.disconnect();
       catalogDB.lock();
