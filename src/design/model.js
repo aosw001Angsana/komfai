@@ -22,6 +22,12 @@ export async function generateDesign({ request, current }, token) {
     const code = String(detail?.error?.code ?? detail?.code ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
     throw new Error('model-' + response.status + '-' + code);
   }
-  const result = await response.json();
-  return validateDesign(JSON.parse(result.choices[0].message.content));
+  const result = await response.json().catch(() => { throw new Error('model-' + response.status + '-not-json'); });
+  const choice = result?.choices?.[0];
+  const content = choice?.message?.content?.trim() ?? '';
+  if (!content || choice.finish_reason === 'length') throw new Error('model-200-incomplete');
+  let plan;
+  try { plan = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/gi, '')); }
+  catch { throw new Error('model-200-output-format'); }
+  return validateDesign(plan);
 }
