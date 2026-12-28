@@ -21,6 +21,27 @@ test('each Wall sample is one compact fixture flush with the wall', () => {
   }
 });
 
+test('Floor + Table sits flush on the floor with a 4-legged walnut and marble side table', () => {
+  const fixture = createCategoryFixture('floortable', new THREE.MeshStandardMaterial(), room.h, 0);
+  const box = fixtureBounds(fixture.group, fixture, 'floor');
+  const size = box.getSize(new THREE.Vector3());
+  assert.ok(Math.abs(box.min.y) < 1e-4, `expected min.y near 0, got ${box.min.y}`);
+  assert.ok(size.x > 1.4 && size.x < 1.8 && size.y > 1.6 && size.y < 1.8);
+  // Table side (x > 0) uses both walnut wood (apron, 4 legs, shelf) and a thin marble tabletop (not a tall solid cylinder).
+  const meshes = [];
+  fixture.group.traverse(obj => { if (obj.isMesh) meshes.push(obj); });
+  const marbleMesh = meshes.find(m => m.material.color.getHexString() === 'ede9e0');
+  const woodMesh = meshes.find(m => m.material.color.getHexString() === '5c3a28');
+  assert.ok(marbleMesh && woodMesh, 'expected both marble tabletop and walnut wood frame meshes');
+  const pos = marbleMesh.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getX(i) > 0.1) {
+      const y = pos.getY(i);
+      assert.ok(y >= 0.64 && y <= 0.69, `table marble should only be the tabletop slab, found y=${y}`);
+    }
+  }
+});
+
 test('an off-centre uploaded Wall model sits flat against the panel and is clickable', async () => {
   const obj = 'v 1 1 2\nv 2 1 2\nv 1 3 2\nv 1 2 3\nf 1 2 3\nf 1 3 4\n';
   const fixture = await loadUploaded3DBuffer(new TextEncoder().encode(obj).buffer, 'test.obj', 'wall');
