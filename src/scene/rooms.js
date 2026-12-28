@@ -4,6 +4,7 @@ import { DEFAULT_MATERIALS, METALS } from './palette.js';
 import { addContact, addPainting, block, books, createInteriorMaterials, loadRoomTextures, place, vase } from './interior.js';
 import { createOutdoorGarden } from './garden.js';
 import { createLivingFurniture, createStaircaseFurniture } from './furniture.js';
+import { ARCH_PASSAGE, createArchPassageGeometries } from './archway.js';
 
 export const ROOM_SPECS = {
   staircase: {
@@ -426,26 +427,15 @@ export async function createRoomsManager() {
       addMoldingBox(stairRoom, mx, mezY - 0.22, -hd + 2.36, 0.84, 0.28, 0.025, mats.trim);
     });
 
-    // Classical Arched Supporting Wall under Mezzanine
-    const archShape = new THREE.Shape();
-    archShape.moveTo(-hw, 0); archShape.lineTo(hw, 0);
-    archShape.lineTo(hw, mezY - 0.24); archShape.lineTo(-hw, mezY - 0.24); archShape.closePath();
-    const passHole = new THREE.Path();
-    passHole.moveTo(-1.12, 0); passHole.lineTo(1.22, 0);
-    passHole.lineTo(1.22, 2.12); passHole.quadraticCurveTo(1.22, 2.60, 0.62, 2.60);
-    passHole.lineTo(-0.52, 2.60); passHole.quadraticCurveTo(-1.12, 2.60, -1.12, 2.12); passHole.closePath();
-    archShape.holes.push(passHole);
-    const archWall = new THREE.Mesh(new THREE.ExtrudeGeometry(archShape, { depth: 0.34, bevelEnabled: false }), mats.wall);
-    archWall.position.set(0, 0, -hd + 1.98);
+    // Classical Arched Supporting Wall under Mezzanine + continuous trim surround
+    const { wallGeometry, trimGeometry } = createArchPassageGeometries(hw, mezY - 0.24);
+    const archWall = new THREE.Mesh(wallGeometry, mats.wall);
+    archWall.position.set(0, 0, -hd + ARCH_PASSAGE.wallZOffset);
     archWall.castShadow = true; archWall.receiveShadow = true;
-    stairRoom.add(archWall);
-
-    // Fluted classical arch surround pilasters flanking the passage
-    [-1.22, 1.32].forEach((px) => {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.68, 0.40), mats.trim);
-      pil.position.set(px, 1.34, -hd + 2.16);
-      stairRoom.add(pil);
-    });
+    const archTrim = new THREE.Mesh(trimGeometry, mats.trim);
+    archTrim.position.set(0, 0, -hd + ARCH_PASSAGE.trimZOffset);
+    archTrim.castShadow = true; archTrim.receiveShadow = true;
+    stairRoom.add(archWall, archTrim);
 
     // Left Recessed Bronze/Walnut Decorative Alcove + Lacquer Console Table (Photo #1)
     const alcoveFrame = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.52, 0.08), mats.trim);
@@ -477,7 +467,7 @@ export async function createRoomsManager() {
     scrGroup.add(galleryGlow, scrOuter, scrRecess);
 
     // Gilded brass outer frame + vertical mullions + interlocking oval rings (openwork!)
-    const fTop = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.055, 0.04), mats.metal); fTop.position.set(0, 0.96, 0);
+    const fTop = new THREE.Mesh(new THREE.BoxGeometry(1.845, 0.055, 0.04), mats.metal); fTop.position.set(0, 0.96, 0);
     const fBot = fTop.clone(); fBot.position.y = -0.96;
     const fL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.98, 0.04), mats.metal); fL.position.set(-0.95, 0, 0);
     const fR = fL.clone(); fR.position.x = 0.95;
